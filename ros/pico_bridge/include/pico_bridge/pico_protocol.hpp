@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "pico_bridge/vector3.hpp"
@@ -111,9 +112,23 @@ inline std::optional<ImuSample> parse_imu_line(const std::string& line) {
                    {values[3], values[4], values[5]}};
 }
 
-// Repeated by the Pico while the battery is critically low.
+// Repeated by the Pico while the battery is critically low. Its format never
+// changes, so a bridge on another protocol version still acts on it.
 inline bool is_shutdown_request(const std::string& line) {
   return line.starts_with("SHUTDOWN");
+}
+
+// The lines' format version this bridge speaks; the firmware has its own copy.
+constexpr int kProtocolVersion = 1;
+
+// "FIRMWARE: protocol <version>, build <git describe>": the version.
+inline std::optional<int> parse_firmware_protocol(const std::string& line) {
+  constexpr std::string_view kPrefix = "FIRMWARE: protocol ";
+  if (!line.starts_with(kPrefix)) {
+    return std::nullopt;
+  }
+  const std::string rest = line.substr(kPrefix.size());
+  return parse_number<int>(rest.substr(0, rest.find(',')));
 }
 
 }  // namespace pico_bridge

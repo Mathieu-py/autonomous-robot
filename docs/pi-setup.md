@@ -51,7 +51,7 @@ echo "source ~/robot_ws/install/setup.bash" >> ~/.bashrc
 
 The firmware folder is skipped; it's built on the laptop with the Pico SDK and flashed by copying `firmware/build/robot_firmware.uf2` onto the Pico in BOOTSEL mode.
 
-To update later, run `sudo apt update && sudo apt upgrade` (ROS and its network code come from ROS's own apt source, which Ubuntu's automatic updates skip), then `git pull` in `~/robot_ws/src/autonomous-robot`, then the `rosdep install`, `colcon build` and `colcon test` lines again from `~/robot_ws`, and restart the bridge (`sudo systemctl restart pico-bridge`). Upgrade with time left to re-run the checks in sections 8 and 10, not on a demo day. If the pull changed `firmware/`, also build and test it on the laptop and reflash the Pico (section 7): the firmware and the bridge must speak the same line format.
+To update later, run `sudo apt update && sudo apt upgrade` (ROS and its network code come from ROS's own apt source, which Ubuntu's automatic updates skip), then `git pull` in `~/robot_ws/src/autonomous-robot`, then the `rosdep install`, `colcon build` and `colcon test` lines again from `~/robot_ws`, and restart the bridge (`sudo systemctl restart pico-bridge`), and the robot's nodes if section 11's service runs them (`sudo systemctl restart robot-launch`). Upgrade with time left to re-run the checks in sections 8 and 10, not on a demo day. If the pull changed `firmware/`, also build and test it on the laptop and reflash the Pico (section 7): the firmware and the bridge must speak the same line format.
 
 **Check:** 0 failures.
 
@@ -74,7 +74,7 @@ Run the bridge (once section 6 is done, it starts at boot instead). It needs `ro
 ros2 run pico_bridge pico_bridge_node --ros-args --params-file ~/robot_ws/install/robot_description/share/robot_description/config/robot.yaml
 ```
 
-**Check:** it logs `Connected to the Pico on /dev/pico`; `ros2 topic hz /joint_states` shows 50 Hz; `/battery` reads the supply. Keep the robot still for its first second: the bridge measures the gyro's offset (it logs `Gyro offset`) before `/imu/data_raw` starts, also at 50 Hz. `/pico/stop_reason` holds the Pico's latest stop reason, `none` while the motors may run. Measured: 50.00 Hz with 0.02 ms jitter on the Pi, 11.93 V on a 12 V supply, and turning the first wheel by hand moved the left joint.
+**Check:** it logs `Connected to the Pico on /dev/pico`, then `Pico FIRMWARE: protocol 1, build <commit>`, the firmware it's talking to; `ros2 topic hz /joint_states` shows 50 Hz; `/battery` reads the supply. Keep the robot still for its first second: the bridge measures the gyro's offset (it logs `Gyro offset`) before `/imu/data_raw` starts, also at 50 Hz. `/pico/stop_reason` holds the Pico's latest stop reason, `none` while the motors may run. Measured: 50.00 Hz with 0.02 ms jitter on the Pi, 11.93 V on a 12 V supply, and turning the first wheel by hand moved the left joint.
 
 A low-battery stop when the bridge starts is expected if the motor supply is off: the Pico reads the battery through the divider, so it reads about 0 V until the supply comes on, and the stop clears once it's above 11.0 V.
 
@@ -174,6 +174,8 @@ sudo umount -l /mnt                   # the Pico has already rebooted into the n
 sudo systemctl start pico-bridge
 ```
 
+The bridge's log (`journalctl -u pico-bridge -n 5 --no-pager`) then shows the new build in `Pico FIRMWARE: protocol 1, build <commit>`; `-dirty` means it was built with uncommitted changes somewhere in the repo. If the firmware and the bridge speak different protocol versions, the bridge logs `The Pico's firmware speaks protocol ...: not driving` and sends no commands, so the wheels stay still, until whichever is older is updated. It still powers the Pi off on a flat battery.
+
 ## 8. Frames, wheel odometry and the EKF
 
 `robot_state_publisher` publishes the URDF's frames (`base_link` on the floor under the axle, the wheels, the caster and `imu_link`), and `wheel_odometry` turns `/joint_states` into `/odom`. Two EKFs combine `/odom`'s speed and turn rate with the gyro's turn rate, side by side for comparison: robot_localization's (`config/robot_localization.yaml`) into `/odometry/filtered`, and ours (`robot_ekf`) into `/ekf/odom`. Ours also estimates the gyro's zero offset, published on `/ekf/gyro_bias`, and turns by the gyro alone while the wheels slip; it logs `Wheels slipping` when that happens. If both sensors stop for over a second, usually the bridge restarting, it keeps the pose but learns the speed, turn rate and gyro offset afresh, since the bridge re-measures the offset when it starts. It sorts the two sensors' readings by time first, releasing each once both sensors have caught up, so `/ekf/odom` runs only a few milliseconds behind `/odom` (about 40 ms until 28 November, when each reading waited 30 ms past the newest). Ours was the more accurate in the square tests, so it also publishes the `odom → base_link` transform: the robot's pose for RViz, `tools/odom_drive.py` and, later, Nav2. `wheel_odometry` doesn't publish one, and `config/robot_localization.yaml` turns robot_localization's off. The `rosdep install` line in section 2 installs robot_localization and Eigen. With the bridge running, in its own terminal on the Pi:
@@ -237,3 +239,17 @@ mkdir -p ~/maps && ros2 run nav2_map_server map_saver_cli -f ~/maps/<name>
 It writes `<name>.pgm`, the image, and `<name>.yaml`, its scale (5 cm per pixel) and origin.
 
 **Check, 27 November 2026:** the first map matched a tape measure to within 4 cm over five distances from 0.15 to 2.9 m ([results](../results/README.md#maps-maps)).
+
+## 11. The robot's nodes at boot (optional)
+
+For runs without an SSH terminal, such as the demo, `robot.launch.py` can start at boot, as the bridge does. Each node already restarts 2 s after it dies; the service also restarts the launch itself.
+
+```bash
+sudo cp ~/robot_ws/src/autonomous-robot/ros/robot_description/systemd/robot-launch.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now robot-launch
+```
+
+While it runs, don't also start `robot.launch.py` by hand: two copies would publish every transform twice. Stop it first with `sudo systemctl stop robot-launch`, and `sudo systemctl disable robot-launch` keeps it off after a reboot. Its log: `journalctl -u robot-launch -f`. Copy the file again, then `sudo systemctl daemon-reload`, whenever it changes. A respawned `robot_ekf` starts again at the origin, so `odom` jumps; SLAM Toolbox's `map → odom` takes that up.
+
+**Check:** `systemctl status robot-launch` shows `active (running)`, and `ros2 topic hz /ekf/odom` shows about 50 Hz with no launch terminal open.

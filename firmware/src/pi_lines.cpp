@@ -2,6 +2,13 @@
 
 #include <cstdio>
 
+PiLine format_firmware_line(const char* build) {
+  PiLine line;
+  std::snprintf(line.data(), line.size(), "FIRMWARE: protocol %d, build %s",
+                kProtocolVersion, build);
+  return line;
+}
+
 PiLine format_status_line(const PeriodReport& report) {
   PiLine line;
   std::snprintf(line.data(), line.size(), "S,%ld,%ld,%.3f,%.3f,%.2f,%s",

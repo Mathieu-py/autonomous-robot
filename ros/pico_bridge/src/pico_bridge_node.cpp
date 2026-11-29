@@ -33,6 +33,7 @@ constexpr double kDegreesPerRadian = 180.0 / std::numbers::pi;
 constexpr size_t kGyroBiasWindowSize = 50;          // 1 s at 50 Hz
 constexpr double kGyroBiasMaxSpreadRadps = 0.0105;  // 0.6 deg/s; still: 0.3
 constexpr auto kImuSilence = std::chrono::seconds(1);
+constexpr int kStatusLinesBeforeWarning = 100;  // 2 s
 
 SteadyClock::duration steady_duration(double seconds) {
   return std::chrono::duration_cast<SteadyClock::duration>(
@@ -93,15 +94,28 @@ class PicoBridgeNode : public rclcpp::Node {
   }
 
  private:
-  void send_command() { serial_.write_text(command_for_pico()); }
+  // None on a firmware mismatch: the Pico's command timeout stops the motors.
+  void send_command() {
+    if (!is_firmware_mismatched_) {
+      serial_.write_text(command_for_pico());
+    }
+  }
 
   void read_lines() {
     serial_.read_available(received_);
     while (const auto line = take_line(received_)) {
+      if (is_firmware_mismatched_) {
+        if (is_shutdown_request(*line)) {
+          power_off_once(*line);
+        }
+        continue;
+      }
       if (const auto status = parse_status_line(*line)) {
         handle_status(*status);
       } else if (const auto sample = parse_imu_line(*line)) {
         handle_imu(*sample);
+      } else if (const auto protocol = parse_firmware_protocol(*line)) {
+        check_firmware(*protocol, *line);
       } else if (is_shutdown_request(*line)) {
         power_off_once(*line);
       } else if (!line->empty()) {
@@ -164,6 +178,15 @@ class PicoBridgeNode : public rclcpp::Node {
     imu_publisher_->publish(imu);
   }
 
+  // Firmware from before 29 November doesn't announce itself.
+  void warn_once_if_firmware_unannounced() {
+    if (has_firmware_line_ || ++status_lines_ != kStatusLinesBeforeWarning) {
+      return;
+    }
+    RCLCPP_WARN(get_logger(),
+                "The Pico didn't say its firmware version: reflash it");
+  }
+
   void warn_once_if_imu_silent() {
     if (is_imu_silent_ ||
         SteadyClock::now() - last_imu_arrival_ <= kImuSilence) {
@@ -198,7 +221,26 @@ class PicoBridgeNode : public rclcpp::Node {
     return format_command(motors.first, motors.second);
   }
 
+  // On a mismatch the Pico's lines would be misread: stop driving, but keep
+  // acting on SHUTDOWN, whose format never changes.
+  void check_firmware(int protocol, const std::string& line) {
+    if (has_firmware_line_) {
+      return;
+    }
+    has_firmware_line_ = true;
+    if (protocol == kProtocolVersion) {
+      RCLCPP_INFO(get_logger(), "Pico %s", line.c_str());
+      return;
+    }
+    is_firmware_mismatched_ = true;
+    RCLCPP_FATAL(get_logger(),
+                 "The Pico's firmware speaks protocol %d, this bridge %d: "
+                 "not driving. Reflash the Pico or update the bridge.",
+                 protocol, kProtocolVersion);
+  }
+
   void handle_status(const PicoStatus& status) {
+    warn_once_if_firmware_unannounced();
     const rclcpp::Time stamp = now();
     publish_joint_states(status, stamp);
     publish_battery(status.battery_volts, stamp);
@@ -268,6 +310,9 @@ class PicoBridgeNode : public rclcpp::Node {
   std::string received_;
   std::optional<std::string> last_stop_reason_;
   bool is_powering_off_ = false;
+  bool has_firmware_line_ = false;
+  bool is_firmware_mismatched_ = false;
+  int status_lines_ = 0;
 
   rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr
       cmd_vel_subscription_;

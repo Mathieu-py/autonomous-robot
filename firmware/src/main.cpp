@@ -42,13 +42,16 @@ constexpr uint32_t kControlPeriodMs = 20;
 constexpr uint32_t kWatchdogTimeoutMs = 100;
 constexpr int64_t kCommandTimeoutMs = 250;
 constexpr uint32_t kLedIntervalMs = 500;
+constexpr uint32_t kFirmwareLineIntervalMs = 1000;
 
-// Same for both wheels; CMakeLists.txt reads it from robot.yaml.
+// Same for both wheels; CMakeLists.txt reads them from robot.yaml.
 constexpr float kTicksPerRev = ROBOT_TICKS_PER_REV;
+constexpr float kMaxWheelRps = ROBOT_MAX_WHEEL_RPS;
+constexpr float kMaxWheelAccelRps2 = ROBOT_MAX_WHEEL_ACCEL_RPS2;
 
 constexpr Wheel::Config wheel_config(const MotorGains& gains) {
   return {.ticks_per_rev = kTicksPerRev,
-          .max_accel_rps2 = 5.0f,  // 0 to 1.0 rev/s in 0.2 s
+          .max_accel_rps2 = kMaxWheelAccelRps2,
           .max_power = Motor::kMaxPower,
           .gains = gains};
 }
@@ -137,8 +140,13 @@ Target speed_target(const std::optional<DriveCommand>& command) {
           .second = command->second_rps};
 }
 
+void print_firmware_line() {
+  printf("%s\n", format_firmware_line(FIRMWARE_BUILD).data());
+}
+
 void print_connection_notes(bool was_rebooted_by_watchdog,
                             const char* imu_error) {
+  print_firmware_line();
   if (was_rebooted_by_watchdog) {
     printf("Rebooted by the watchdog: the firmware had hung\n");
   }
@@ -196,13 +204,15 @@ int main() {
 
   Drivetrain drivetrain(Wheel(kFirstWheelConfig, first_encoder.count()),
                         Wheel(kSecondWheelConfig, second_encoder.count()));
-  DriveCommandReader command_reader;
+  DriveCommandReader command_reader(kMaxWheelRps);
   LatestCommand latest_command(kCommandTimeoutMs);
   bool has_serial_connected = false;
 
   const absolute_time_t loop_start = get_absolute_time();
   PeriodicTimer control_timer(to_us_since_boot(loop_start), kControlPeriodMs);
   PeriodicTimer led_timer(to_us_since_boot(loop_start), kLedIntervalMs);
+  PeriodicTimer firmware_line_timer(to_us_since_boot(loop_start),
+                                    kFirmwareLineIntervalMs);
   bool is_led_on = false;
   std::optional<MotorTest> motor_test;
   if (kMode != Mode::kDrive) {
@@ -249,6 +259,11 @@ int main() {
         const auto imu_reading = has_imu ? imu.read() : std::nullopt;
         print_for_pi(report, imu_reading);
       }
+    }
+
+    // Repeated, so a bridge that flushes as it opens the port still sees it.
+    if (!motor_test && firmware_line_timer.tick(now_us)) {
+      print_firmware_line();
     }
 
     if (led_timer.tick(now_us)) {

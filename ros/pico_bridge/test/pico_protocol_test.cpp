@@ -9,6 +9,8 @@
 using pico_bridge::format_command;
 using pico_bridge::is_shutdown_request;
 using pico_bridge::kNoStopReason;
+using pico_bridge::kProtocolVersion;
+using pico_bridge::parse_firmware_protocol;
 using pico_bridge::parse_imu_line;
 using pico_bridge::parse_status_line;
 using pico_bridge::take_line;
@@ -86,4 +88,17 @@ TEST(IsShutdownRequest, RecognisesOnlyThePicosShutdownLine) {
   EXPECT_FALSE(is_shutdown_request("S,0,0,0.000,0.000,10.10,low battery"));
   EXPECT_FALSE(
       is_shutdown_request("Rebooted by the watchdog: the firmware had hung"));
+}
+
+TEST(ParseFirmwareProtocol, ReadsTheExamplesVersion) {
+  EXPECT_EQ(parse_firmware_protocol(kExampleFirmwareLine), kProtocolVersion);
+}
+
+TEST(ParseFirmwareProtocol, ReadsAVersionOfSeveralDigits) {
+  EXPECT_EQ(parse_firmware_protocol("FIRMWARE: protocol 10, build x"), 10);
+}
+
+TEST(ParseFirmwareProtocol, IgnoresOtherLines) {
+  EXPECT_FALSE(parse_firmware_protocol(kExampleStatusLine));
+  EXPECT_FALSE(parse_firmware_protocol("FIRMWARE: protocol x, build 1"));
 }

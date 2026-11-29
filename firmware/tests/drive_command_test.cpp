@@ -9,6 +9,8 @@
 
 namespace {
 
+constexpr float kMaxRps = 2.5f;
+
 // Feeds a whole string; returns the last command it completed.
 std::optional<DriveCommand> feed_all(DriveCommandReader& reader,
                                      const std::string& text) {
@@ -22,7 +24,7 @@ std::optional<DriveCommand> feed_all(DriveCommandReader& reader,
 }
 
 TEST(DriveCommandReader, ParsesTheBridgesExample) {
-  DriveCommandReader reader;
+  DriveCommandReader reader(kMaxRps);
   const auto command =
       feed_all(reader, std::string(kExampleCommandLine) + "\n");
   ASSERT_TRUE(command.has_value());
@@ -31,12 +33,12 @@ TEST(DriveCommandReader, ParsesTheBridgesExample) {
 }
 
 TEST(DriveCommandReader, AcceptsWindowsLineEndings) {
-  DriveCommandReader reader;
+  DriveCommandReader reader(kMaxRps);
   EXPECT_TRUE(feed_all(reader, "V 1 1\r\n"));
 }
 
 TEST(DriveCommandReader, RejectsMalformedLines) {
-  DriveCommandReader reader;
+  DriveCommandReader reader(kMaxRps);
   EXPECT_FALSE(feed_all(reader, "V 0.5\n"));
   EXPECT_FALSE(feed_all(reader, "X 0.5 0.5\n"));
   EXPECT_FALSE(feed_all(reader, "V 0.5 0.5 extra\n"));
@@ -44,21 +46,21 @@ TEST(DriveCommandReader, RejectsMalformedLines) {
 }
 
 TEST(DriveCommandReader, RecoversAfterAnOverlongLine) {
-  DriveCommandReader reader;
+  DriveCommandReader reader(kMaxRps);
   EXPECT_FALSE(feed_all(reader, std::string(100, 'x') + "\n"));
   EXPECT_TRUE(feed_all(reader, "V 0.1 0.1\n"));
 }
 
 TEST(DriveCommandReader, LimitsSpeeds) {
-  DriveCommandReader reader;
+  DriveCommandReader reader(kMaxRps);
   const auto command = feed_all(reader, "V 9 -9\n");
   ASSERT_TRUE(command.has_value());
-  EXPECT_NEAR(command->first_rps, DriveCommandReader::kMaxRps, 1e-6);
-  EXPECT_NEAR(command->second_rps, -DriveCommandReader::kMaxRps, 1e-6);
+  EXPECT_NEAR(command->first_rps, kMaxRps, 1e-6);
+  EXPECT_NEAR(command->second_rps, -kMaxRps, 1e-6);
 }
 
 TEST(DriveCommandReader, LimitingKeepsTheTurn) {
-  DriveCommandReader reader;
+  DriveCommandReader reader(kMaxRps);
   const auto command = feed_all(reader, "V 5 2.5\n");
   ASSERT_TRUE(command.has_value());
   EXPECT_NEAR(command->first_rps, 2.5f, 1e-6);

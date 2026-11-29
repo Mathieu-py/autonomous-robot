@@ -1,0 +1,7 @@
+drive,run,command,front_along_mm,front_across_mm,rear_along_mm,rear_across_mm
+1,two turns right,spin -720,0,-0.2,0,0.2
+2,two turns left,spin 720,0.8,0.1,0.1,0
+3,left 1,square 1.0,0.5,-1.5,0.6,-2.3
+4,left 2,square 1.0,0.8,0.6,1,0.2
+5,right 1,square -1.0,0.4,-0.3,0.5,-0.6
+6,right 2,square -1.0,0.5,1.1,0.7,1

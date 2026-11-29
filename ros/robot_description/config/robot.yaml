@@ -1,5 +1,5 @@
 # Drive geometry, the one copy: read by pico_bridge, wheel_odometry, the URDF,
-# tools/plot_teleop.py and, for ticks_per_rev, the firmware build.
+# tools/plot_teleop.py and, for ticks_per_rev and the limits, the firmware build.
 # Diameter and separation are as the wheels roll on the floor (floor check,
 # 2026-11-25); calipers give 0.068 and 0.180.
 /**:
@@ -7,6 +7,11 @@
     wheel_diameter_m: 0.0670
     wheel_separation_m: 0.1704
     ticks_per_rev: 2473.0
+    # The firmware's wheel limits; Nav2's must stay inside them:
+    # |v| + |yaw rate| x separation / 2 <= 0.46 m/s, and the same for
+    # accelerations <= 1.05 m/s^2.
+    max_wheel_rps: 2.2  # reachable on the floor at the 10.5 V cutoff
+    max_wheel_accel_rps2: 5.0
 
 # Which Pico motor turns each wheel, and which runs backwards.
 pico_bridge:

@@ -26,6 +26,11 @@ TEST(FormatImuLine, MatchesTheBridgesExample) {
   EXPECT_EQ(std::string_view(format_imu_line(reading).data()), kExampleImuLine);
 }
 
+TEST(FormatFirmwareLine, MatchesTheBridgesExample) {
+  EXPECT_EQ(std::string_view(format_firmware_line("007fd7c").data()),
+            kExampleFirmwareLine);
+}
+
 TEST(ShutdownLine, MatchesTheBridgesExample) {
   EXPECT_STREQ(kShutdownLine, kExampleShutdownLine);
 }

@@ -1,6 +1,6 @@
 """The robot's frames, wheel odometry, two EKFs side by side (robot_localization's
 and ours, which publishes the odom -> base_link transform) and the LiDAR.
-pico_bridge runs separately, as a service."""
+pico_bridge runs separately, as a service. A node that dies restarts."""
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
 from launch.conditions import IfCondition
@@ -17,6 +17,7 @@ def generate_launch_description():
     drive_config = PathJoinSubstitution([share, "config", "robot.yaml"])
     robot_localization_config = PathJoinSubstitution(
         [share, "config", "robot_localization.yaml"])
+    respawn = {"respawn": True, "respawn_delay": 2.0}
     lidar_params = {"serial_port": "/dev/lidar", "serial_baudrate": 460800,
                     "frame_id": "laser", "scan_mode": "Standard",
                     # A fixed number of points per scan, which SLAM Toolbox needs.
@@ -29,12 +30,13 @@ def generate_launch_description():
         DeclareLaunchArgument("lidar", default_value="true"),
         SetParameter(name="use_sim_time", value=LaunchConfiguration("use_sim_time")),
         Node(package="robot_state_publisher", executable="robot_state_publisher",
-             parameters=[{"robot_description": ParameterValue(urdf, value_type=str)}]),
+             parameters=[{"robot_description": ParameterValue(urdf, value_type=str)}],
+             **respawn),
         Node(package="wheel_odometry", executable="wheel_odometry_node",
-             parameters=[drive_config]),
+             parameters=[drive_config], **respawn),
         Node(package="robot_localization", executable="ekf_node",
-             name="ekf_filter_node", parameters=[robot_localization_config]),
-        Node(package="robot_ekf", executable="robot_ekf_node"),
+             name="ekf_filter_node", parameters=[robot_localization_config], **respawn),
+        Node(package="robot_ekf", executable="robot_ekf_node", **respawn),
         Node(package="sllidar_ros2", executable="sllidar_node", parameters=[lidar_params],
-             condition=IfCondition(LaunchConfiguration("lidar"))),
+             condition=IfCondition(LaunchConfiguration("lidar")), **respawn),
     ])

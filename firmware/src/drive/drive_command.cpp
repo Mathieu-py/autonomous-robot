@@ -17,7 +17,7 @@ bool parse_float(const char*& text, float& value) {
   return true;
 }
 
-std::optional<DriveCommand> parse_line(const char* line) {
+std::optional<DriveCommand> parse_line(const char* line, float max_rps) {
   if (line[0] != 'V' || line[1] != ' ') {
     return std::nullopt;
   }
@@ -34,9 +34,8 @@ std::optional<DriveCommand> parse_line(const char* line) {
     return std::nullopt;
   }
   // Scaled together, so an over-limit turn keeps its curvature.
-  constexpr float kMax = DriveCommandReader::kMaxRps;
   const float largest_rps = std::max(std::fabs(first), std::fabs(second));
-  const float scale = largest_rps > kMax ? kMax / largest_rps : 1.0f;
+  const float scale = largest_rps > max_rps ? max_rps / largest_rps : 1.0f;
   return DriveCommand{first * scale, second * scale};
 }
 
@@ -54,7 +53,7 @@ std::optional<DriveCommand> DriveCommandReader::feed(char c) {
 
   line_[length_] = '\0';
   const std::optional<DriveCommand> command =
-      is_overflowed_ ? std::nullopt : parse_line(line_);
+      is_overflowed_ ? std::nullopt : parse_line(line_, max_rps_);
   length_ = 0;
   is_overflowed_ = false;
   return command;

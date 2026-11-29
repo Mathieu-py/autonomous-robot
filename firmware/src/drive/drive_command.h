@@ -13,7 +13,8 @@ struct DriveCommand {
 
 class DriveCommandReader {
  public:
-  static constexpr float kMaxRps = 2.5f;
+  // Faster commands are scaled down to max_rps, both wheels together.
+  explicit DriveCommandReader(float max_rps) : max_rps_(max_rps) {}
 
   // Returns the command once c completes a valid line.
   std::optional<DriveCommand> feed(char c);
@@ -21,6 +22,7 @@ class DriveCommandReader {
  private:
   static constexpr size_t kMaxLineLength = 40;
 
+  float max_rps_;
   char line_[kMaxLineLength + 1] = {};
   size_t length_ = 0;
   bool is_overflowed_ = false;
