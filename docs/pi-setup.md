@@ -238,6 +238,15 @@ mkdir -p ~/maps && ros2 run nav2_map_server map_saver_cli -f ~/maps/<name>
 
 It writes `<name>.pgm`, the image, and `<name>.yaml`, its scale (5 cm per pixel) and origin.
 
+**To localize on the map later** (section 12), start the mapping on a taped start mark, right after restarting the robot's nodes there (`sudo systemctl restart robot-launch`), so our EKF, and with it the map's origin, start on that mark. Before stopping SLAM, save its pose graph too, on the Pi:
+
+```bash
+mkdir -p ~/maps
+ros2 service call /slam_toolbox/serialize_map slam_toolbox/srv/SerializePoseGraph "{filename: '/home/msevestre/maps/room'}"
+```
+
+It writes `room.posegraph` and `room.data`, which localization loads; the image alone isn't enough.
+
 **Check, 27 November 2026:** the first map matched a tape measure to within 4 cm over five distances from 0.15 to 2.9 m ([results](../results/README.md#maps-maps)).
 
 ## 11. The robot's nodes at boot (optional)
@@ -253,3 +262,17 @@ sudo systemctl enable --now robot-launch
 While it runs, don't also start `robot.launch.py` by hand: two copies would publish every transform twice. Stop it first with `sudo systemctl stop robot-launch`, and `sudo systemctl disable robot-launch` keeps it off after a reboot. Its log: `journalctl -u robot-launch -f`. Copy the file again, then `sudo systemctl daemon-reload`, whenever it changes. A respawned `robot_ekf` starts again at the origin, so `odom` jumps; SLAM Toolbox's `map → odom` takes that up.
 
 **Check:** `systemctl status robot-launch` shows `active (running)`, and `ros2 topic hz /ekf/odom` shows about 50 Hz with no launch terminal open.
+
+## 12. Localizing on a saved map
+
+SLAM Toolbox's localization mode places the robot on a saved map without changing it: it publishes `map → odom` from the saved pose graph and the live scans, for driving to goals on a map that stays the same from run to run. `config/localization.yaml` is SLAM Toolbox's default localization config with our frame, the C1's range, `use_map_saver: false`, and a start pose at the map's origin, the mark where mapping started (section 10). Don't run it alongside `slam.launch.py`: both publish `map → odom`.
+
+With the robot on the start mark and its nodes running (section 11), on the Pi:
+
+```bash
+ros2 launch robot_description localization.launch.py
+```
+
+`map:=<path>` loads a pose graph other than `~/maps/room` (given without its extension). It logs `Activating`. On the laptop, RViz with Fixed Frame `map`, a **Map** display on `/map` and a **LaserScan** display on `/scan` shows the scan on the map's walls. Started anywhere else, set the pose with RViz's **2D Pose Estimate** (click where the robot is and drag the way it faces), and the scan snaps onto the walls.
+
+**Check:** drive a loop with teleop and come back to the mark. The scan stays on the walls, and `ros2 run tf2_ros tf2_echo map base_link` reads within a few cm and about 1° of where it started, while `odom → base_link` alone drifts.
