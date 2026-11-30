@@ -17,6 +17,7 @@
 #include "rclcpp/rclcpp.hpp"
 #include "robot_nav/a_star.hpp"
 #include "robot_nav/cost_grid.hpp"
+#include "robot_nav/scan_stop.hpp"
 #include "tf2_ros/buffer.h"
 #include "tf2_ros/transform_listener.h"
 
@@ -86,10 +87,11 @@ class PlannerNode : public rclcpp::Node {
       RCLCPP_WARN(get_logger(), "The robot or the goal is off the map");
       return {};
     }
-    if (!grid_->is_passable(goal_cell)) {
+    if (!is_clear_to_drive_up_to(goal_cell)) {
       RCLCPP_WARN(get_logger(),
-                  "The goal is within the robot's radius of a wall or "
-                  "unmapped space");
+                  "The goal is within %.2f m of a wall or unmapped space: "
+                  "too near to drive up to",
+                  goal_clearance_m());
       return {};
     }
     std::vector<Cell> cells = AStar(*grid_).plan(*start, goal_cell);
@@ -97,6 +99,17 @@ class PlannerNode : public rclcpp::Node {
       RCLCPP_WARN(get_logger(), "No path from the robot to the goal");
     }
     return cells;
+  }
+
+  // Nearer a wall, the follower's LiDAR stop could hold the robot short of it.
+  bool is_clear_to_drive_up_to(Cell goal) const {
+    return grid_->wall_distance_m(goal) >= goal_clearance_m();
+  }
+
+  // The cell covers where in their cells the wall and the goal lie. Must stay
+  // within the inflation radius, past which wall_distance_m is infinite.
+  double goal_clearance_m() const {
+    return robot_radius_m_ + kStopMarginM + map_info_.resolution;
   }
 
   // Logs when there's no map -> base_link transform yet.

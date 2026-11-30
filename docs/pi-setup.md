@@ -293,12 +293,18 @@ To drive a list of goals one after another and log each run, on the Pi:
 
 ```bash
 cd ~/robot_ws/src/autonomous-robot
-python3 tools/goal_runs.py results/nav/goals-room.csv results/nav/<YYYY-MM-DD>-run01-nav2.csv
+python3 tools/goal_runs.py results/nav/goals-room.csv ~/<YYYY-MM-DD>-runNN-nav2.csv
+```
+
+It writes to the Pi's home folder, not into the repo: a results file there would block the next `git pull` once the same file comes in from the laptop's commit. Copy it into the repo on the laptop:
+
+```bash
+scp msevestre@robot-pi.local:~/<YYYY-MM-DD>-runNN-nav2.csv ~/robot_ws/src/autonomous-robot/results/nav/
 ```
 
 The goals CSV gives each goal's `x_m`, `y_m` and `yaw_deg` in the `map` frame; [goals-room.png](../results/nav/goals-room.png) shows the room's five, which end back on the start mark. A goal counts as reached once the robot stands still, neither moving nor turning, within 10 cm of it, and fails after 90 s. Each row logs whether it was reached, the time, the path driven and the straight line, and how far from the goal's position and heading the robot stopped. Ctrl+C sends a goal where the robot stands, which stops it.
 
-**Check:** started on the mark, all five goals are reached, each within 5 cm and 14°, and the robot ends back on the mark. In Nav2's loopback simulator on the laptop, on the room's map, each took 16–33 s, with paths at most 18% longer than the straight lines. Measured on 30 November 2026: all five reached, each within 4.5 cm and 9.1° ([results](../results/README.md#navigation-nav)); goals 1–3 took 10–14 s longer than in the simulator, going round a person, a ledge and something in the way.
+**Check:** started on the mark, all five goals are reached, each within 5 cm and 14.3° (0.25 rad), and the robot ends back on the mark. In Nav2's loopback simulator on the laptop, on the room's map, each took 16–33 s, with paths at most 18% longer than the straight lines. Measured on 30 November 2026: all five reached, each within 4.5 cm and 9.1° ([results](../results/README.md#navigation-nav)); goals 1–3 took 10–14 s longer than in the simulator, going round a person, a ledge and something in the way.
 
 **Without the robot,** on the laptop, `sim.launch.py` runs Nav2's loopback simulator on the saved map: it drives by `/cmd_vel`, sees the map's walls, and publishes `map → odom → base_link` from the start mark, so `nav2.launch.py`, `robot_nav.launch.py` and `goal_runs.py` run on it as on the robot. Install `ros-jazzy-nav2-loopback-sim` and `ros-jazzy-nav2-map-server` once. Keep it off the robot's network: in each terminal, `export ROS_DOMAIN_ID=42 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`, then `ros2 launch robot_description sim.launch.py` (`map:=<path>` for a map other than `~/maps/room`), and a navigation stack and RViz or `goal_runs.py` in others. One `Transform lookup failed` error at its start is the simulator looking before the robot's frames are up.
 
@@ -306,9 +312,9 @@ The goals CSV gives each goal's `x_m`, `y_m` and `yaw_deg` in the `map` frame; [
 
 Milestone 4's own stack is in `robot_nav`, started by `robot_nav.launch.py`:
 
-- **Planner** ([cost_grid.hpp](../ros/robot_nav/include/robot_nav/cost_grid.hpp), [a_star.hpp](../ros/robot_nav/include/robot_nav/a_star.hpp)): grows the map's walls and unmapped space by the robot's 12 cm radius, as Nav2's costmaps do, makes cells within 35 cm of them dearer so paths keep to open space, and plans with A* from the robot's map pose to each `/goal_pose`, publishing the path on `/plan`.
-- **Follower** ([path_follower.hpp](../ros/robot_nav/include/robot_nav/path_follower.hpp)): pure pursuit with `nav2.yaml`'s Regulated Pure Pursuit settings. It turns on the spot while the path is more than 45° off, then steers toward the path 0.4 m ahead at 0.2 m/s, slower on turns tighter than 0.5 m and over the last 0.4 m (down to 0.05 m/s). Within 5 cm of the goal it turns to the goal's heading, slowing so it stops on it. Speeds ramp at 0.5 m/s² and 2 rad/s², inside `robot.yaml`'s wheel limits.
-- **Stops** ([scan_stop.hpp](../ros/robot_nav/include/robot_nav/scan_stop.hpp)): the stack knows only the saved map, so the follower waits while the LiDAR sees anything in the deck's path within the distance it needs to stop, and while the robot's map pose or the scan is over 0.5 s old. It has section 13's blind spots. When it stops it sends a zero, which also clears a Pico stop, then goes quiet so teleop can drive.
+- **Planner** ([cost_grid.hpp](../ros/robot_nav/include/robot_nav/cost_grid.hpp), [a_star.hpp](../ros/robot_nav/include/robot_nav/a_star.hpp)): grows the map's walls by the robot's 12 cm radius, as Nav2's costmaps do, and unmapped space too, which Nav2 only refuses to cross; makes cells within 35 cm of them dearer so paths keep to open space; and plans with A* from the robot's map pose to each `/goal_pose`, publishing the path on `/plan`.
+- **Follower** ([path_follower.hpp](../ros/robot_nav/include/robot_nav/path_follower.hpp)): pure pursuit with `nav2.yaml`'s Regulated Pure Pursuit settings. It turns on the spot while the path is more than 45° off, then steers toward the path 0.4 m ahead at 0.2 m/s, slower on turns tighter than 0.5 m and over the last 0.4 m (down to 0.05 m/s). Within 5 cm of the goal it turns on the spot toward the goal's heading until it's within 14.3°, and the ramp stops the turn. Speeds ramp at 0.5 m/s² and 2 rad/s², inside `robot.yaml`'s wheel limits.
+- **Stops** ([scan_stop.hpp](../ros/robot_nav/include/robot_nav/scan_stop.hpp)): the stack knows only the saved map, so the follower waits while the LiDAR sees anything in the deck's path within the distance it needs to stop, counting the scan's age, and while the robot's map pose or the scan is over 0.5 s old. It has section 13's blind spots. While it waits it keeps sending zero. While the Pico has the motors stopped (a stall, say), it drops any path. Once done, at the goal or on an empty or dropped path, it sends a last zero, which also clears a Pico stop, then goes quiet so teleop can drive. Ctrl+C on the launch, or closing its terminal, sends zero before it exits.
 
 Don't run it alongside `nav2.launch.py`: both answer `/goal_pose` and drive. With localization running (section 12), on the Pi:
 
@@ -316,6 +322,6 @@ Don't run it alongside `nav2.launch.py`: both answer `/goal_pose` and drive. Wit
 ros2 launch robot_description robot_nav.launch.py
 ```
 
-Send goals from RViz's **2D Goal Pose** or with `goal_runs.py`, as in section 13, into `results/nav/<YYYY-MM-DD>-runNN-ours.csv`. A goal within 12 cm of a wall or in unmapped space is refused with a warning, and the robot stops.
+Send goals from RViz's **2D Goal Pose** or with `goal_runs.py`, as in section 13, into `~/<YYYY-MM-DD>-runNN-ours.csv` on the Pi. A goal within 22 cm of a wall or of unmapped space is refused with a warning, and the robot stops: any nearer and the LiDAR stop could hold the robot short of it.
 
-**Check:** started on the mark, all five room goals are reached, each within 5 cm and 14°. In the loopback simulator on the laptop, on the room's map, it reached all five in 119 s over 17.8 m, against Nav2's 115 s over 17.9 m there, and ended within 1.7° of each goal's heading (Nav2: up to 12°).
+**Check:** started on the mark, all five room goals are reached: the robot arrives within 5 cm of each, then turns to within 14.3° (0.25 rad) of its heading. In the loopback simulator on the laptop, on the room's map, it reached all five in 119 s over 17.8 m, against Nav2's 115 s over 17.9 m there, and ended within 1.7° of each goal's heading (Nav2: up to 12°). Measured on 30 November 2026, back to back with Nav2 in the cleared room: all five reached in 122.9 s over 18.42 m, against Nav2's 122.0 s over 18.46 m, and once still it stood within 6.7 cm and 4.8° of each goal (Nav2: 4.4 cm and 14.1°); at goal 3 it had arrived within 5 cm, and its map pose moved to 6.7 cm while it turned to the heading. It stopped for a person stepping in front and carried on once they stepped aside ([results](../results/README.md#navigation-nav), [milestone 4](milestone-4.md)).

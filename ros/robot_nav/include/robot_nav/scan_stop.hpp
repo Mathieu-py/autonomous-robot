@@ -16,15 +16,14 @@ struct Point2d {
   double y_m;
 };
 
-// From a scan up to 0.1 s old, acted on within a 0.05 s control period.
-constexpr double kStopReactionS = 0.15;
 constexpr double kStopMarginM = 0.05;
 
-// Points in base_link: x ahead, y to the left.
+// Points in base_link: x ahead, y to the left. reaction_s: from the scan to
+// the command that stops for it.
 inline bool is_in_the_way(const std::vector<Point2d>& points, double speed_mps,
-                          double robot_radius_m) {
+                          double robot_radius_m, double reaction_s) {
   const double stopping_m =
-      speed_mps * kStopReactionS +
+      speed_mps * reaction_s +
       speed_mps * speed_mps / (2.0 * VelocityRamp::kAccelMps2);
   const double reach_m = robot_radius_m + stopping_m + kStopMarginM;
   return std::any_of(points.begin(), points.end(), [&](const Point2d& p) {

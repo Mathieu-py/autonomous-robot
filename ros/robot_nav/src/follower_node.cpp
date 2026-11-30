@@ -1,13 +1,16 @@
 // Drives /plan's path with our pure pursuit: /cmd_vel from the robot's map
 // pose 20 times a second, ramped within the wheels' limits. Waits while /scan
-// shows something in the way or the pose or scan is stale. Quiet once
-// stopped, so teleop can drive; its last zero also clears a Pico stop.
+// shows something in the way or the pose or scan is stale, and drops the path
+// when the Pico stops the motors. Quiet once stopped, so teleop can drive; its
+// last zero also clears a Pico stop. Sends zero on Ctrl+C before exiting.
 
 #include <chrono>
 #include <cmath>
+#include <csignal>
 #include <memory>
 #include <optional>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "builtin_interfaces/msg/time.hpp"
@@ -20,6 +23,7 @@
 #include "robot_nav/scan_stop.hpp"
 #include "robot_nav/velocity_ramp.hpp"
 #include "sensor_msgs/msg/laser_scan.hpp"
+#include "std_msgs/msg/string.hpp"
 #include "tf2_ros/buffer.h"
 #include "tf2_ros/transform_listener.h"
 
@@ -30,6 +34,10 @@ namespace {
 double yaw_rad_from(const geometry_msgs::msg::Quaternion& q) {
   return 2.0 * std::atan2(q.z, q.w);
 }
+
+volatile std::sig_atomic_t is_exit_requested = 0;
+
+void request_exit(int) { is_exit_requested = 1; }
 
 }  // namespace
 
@@ -48,8 +56,24 @@ class FollowerNode : public rclcpp::Node {
     scan_subscription_ = create_subscription<sensor_msgs::msg::LaserScan>(
         "scan", rclcpp::SensorDataQoS(),
         [this](const sensor_msgs::msg::LaserScan& msg) { on_scan(msg); });
+    // Latched, as pico_bridge publishes it.
+    pico_stop_subscription_ = create_subscription<std_msgs::msg::String>(
+        "pico/stop_reason", rclcpp::QoS(1).transient_local(),
+        [this](const std_msgs::msg::String& msg) { on_pico_stop(msg); });
     timer_ = create_wall_timer(std::chrono::duration<double>(kPeriodS),
                                [this] { on_tick(); });
+  }
+
+  // A few times over, as pico_bridge listens best effort; else it repeats
+  // the last command for 1 s.
+  void stop_on_exit() {
+    if (is_quiet()) {
+      return;  // teleop may be driving
+    }
+    for (int i = 0; i < kExitZeros; ++i) {
+      publish({});
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
   }
 
  private:
@@ -57,6 +81,8 @@ class FollowerNode : public rclcpp::Node {
   static constexpr double kRobotRadiusM = 0.12;  // as the planner's
   // Older than this, localization, the EKF or the LiDAR has stopped.
   static constexpr double kMaxAgeS = 0.5;
+  static constexpr char kNoPicoStop[] = "none";  // as pico_bridge publishes
+  static constexpr int kExitZeros = 3;
 
   void on_path(const nav_msgs::msg::Path& path) {
     map_frame_ = path.header.frame_id;
@@ -94,16 +120,23 @@ class FollowerNode : public rclcpp::Node {
     scan_stamp_ = scan.header.stamp;
   }
 
+  void on_pico_stop(const std_msgs::msg::String& stop_reason) {
+    pico_stop_reason_ = stop_reason.data;
+  }
+
   void on_tick() {
-    const bool was_following = !follower_.is_stopped();
-    const bool was_moving = ramp_.current() != Velocity{};
+    const bool was_quiet = is_quiet();
     const Velocity command = ramp_.step_toward(target_velocity(), kPeriodS);
-    if (was_following || was_moving) {
+    if (!was_quiet) {
       publish(command);
     }
-    if (was_following && follower_.is_stopped()) {
-      RCLCPP_INFO(get_logger(), "At the goal");
-    }
+  }
+
+  bool is_pico_stopped() const { return pico_stop_reason_ != kNoPicoStop; }
+
+  // No path, and the last command sent was zero.
+  bool is_quiet() const {
+    return follower_.is_stopped() && ramp_.current() == Velocity{};
   }
 
   // Zero while the pose or scan is missing or stale, or something's in the way.
@@ -111,18 +144,32 @@ class FollowerNode : public rclcpp::Node {
     if (follower_.is_stopped()) {
       return {};
     }
+    // The Pico holds its stop until it gets a zero, which a dropped path sends.
+    if (is_pico_stopped()) {
+      RCLCPP_WARN(get_logger(),
+                  "The Pico stopped the motors (%s): dropping the path",
+                  pico_stop_reason_.c_str());
+      follower_.follow({});
+      return {};
+    }
     const std::optional<Pose2d> robot = robot_pose();
     if (!robot) {
       return {};
     }
-    if (age_s(scan_stamp_) > kMaxAgeS) {
+    const double scan_age_s = age_s(scan_stamp_);
+    if (scan_age_s > kMaxAgeS) {
       RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000,
                            "No recent scan: waiting");
       return {};
     }
     const Velocity target = follower_.velocity_from(*robot);
-    if (target.speed_mps > 0.0 &&
-        is_in_the_way(scan_points_, target.speed_mps, robot_radius_m_)) {
+    if (follower_.is_stopped()) {
+      RCLCPP_INFO(get_logger(), "At the goal");
+    }
+    // The LiDAR stamps the start of its sweep, so this covers every point.
+    const double reaction_s = scan_age_s + kPeriodS;
+    if (target.speed_mps > 0.0 && is_in_the_way(scan_points_, target.speed_mps,
+                                                robot_radius_m_, reaction_s)) {
       RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000,
                            "Something in the way: waiting");
       return {};
@@ -188,18 +235,33 @@ class FollowerNode : public rclcpp::Node {
   std::optional<Pose2d> laser_pose_;
   std::vector<Point2d> scan_points_;
   builtin_interfaces::msg::Time scan_stamp_;
+  std::string pico_stop_reason_ = kNoPicoStop;  // none without pico_bridge
   rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr velocity_publisher_;
   rclcpp::Subscription<nav_msgs::msg::Path>::SharedPtr path_subscription_;
   rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr
       scan_subscription_;
+  rclcpp::Subscription<std_msgs::msg::String>::SharedPtr
+      pico_stop_subscription_;
   rclcpp::TimerBase::SharedPtr timer_;
 };
 
 }  // namespace robot_nav
 
 int main(int argc, char** argv) {
-  rclcpp::init(argc, argv);
-  rclcpp::spin(std::make_shared<robot_nav::FollowerNode>());
+  // Our own Ctrl+C, kill and closed-terminal handling, so the node can
+  // still stop the robot.
+  rclcpp::init(argc, argv, rclcpp::InitOptions(),
+               rclcpp::SignalHandlerOptions::None);
+  std::signal(SIGINT, robot_nav::request_exit);
+  std::signal(SIGTERM, robot_nav::request_exit);
+  std::signal(SIGHUP, robot_nav::request_exit);
+  const auto node = std::make_shared<robot_nav::FollowerNode>();
+  rclcpp::executors::SingleThreadedExecutor executor;
+  executor.add_node(node);
+  while (!robot_nav::is_exit_requested) {
+    executor.spin_once(std::chrono::milliseconds(100));
+  }
+  node->stop_on_exit();
   rclcpp::shutdown();
   return 0;
 }

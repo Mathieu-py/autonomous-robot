@@ -55,14 +55,19 @@ class CostGrid {
   }
 
   bool is_passable(Cell cell) const {
-    return wall_distance_m_[index(cell)] >= robot_radius_m_;
+    return wall_distance_m(cell) >= robot_radius_m_;
+  }
+
+  // To the nearest wall or unmapped cell, centre to centre; infinite past
+  // the inflation radius.
+  double wall_distance_m(Cell cell) const {
+    return wall_distance_m_[index(cell)];
   }
 
   // 1 in open space, rising to 1 + kWallPenalty at the robot's radius.
   double cost_per_m(Cell cell) const {
-    const double closeness =
-        (inflation_radius_m_ - wall_distance_m_[index(cell)]) /
-        (inflation_radius_m_ - robot_radius_m_);
+    const double closeness = (inflation_radius_m_ - wall_distance_m(cell)) /
+                             (inflation_radius_m_ - robot_radius_m_);
     return 1.0 + kWallPenalty * std::clamp(closeness, 0.0, 1.0);
   }
 

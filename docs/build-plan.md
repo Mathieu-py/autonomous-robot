@@ -116,8 +116,8 @@ The first two weeks get the parts ordered and the simulation running.
 - [x] Create the repo and a ROS 2 workspace
 - [x] Clone this repo into `~/robot_ws/src` and work from that copy
 - [x] Run the [bench tests](bench-tests.md) before soldering anything (tests 1–5 and 7 passed by 6 November 2026, test 6 on 9 November with the safety firmware)
-- [ ] Write A* in C++ on a saved map, with unit tests
-- [ ] Write the pure-pursuit follower and drive the simulated robot along your own paths
+- [x] Write A* in C++ on a saved map, with unit tests ([robot_nav](../ros/robot_nav/), 30 November 2026)
+- [x] Write the pure-pursuit follower and drive the simulated robot along your own paths (in Nav2's loopback simulator on the room's map, 30 November 2026)
 
 ## Sources
 

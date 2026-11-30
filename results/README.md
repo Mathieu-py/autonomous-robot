@@ -186,6 +186,8 @@ Goal runs from `tools/goal_runs.py` ([pi-setup section 13](../docs/pi-setup.md#1
 | Run | What | Reached | Time | Path / straight lines | Stopped from the goals |
 | --- | --- | --- | --- | --- | --- |
 | [01](nav/2026-11-30-run01-nav2.csv) | Nav2, room goals, with a person and things in the way | 5 of 5 | 156 s | 20.9 / 16.7 m (+25%) | 3.7–4.5 cm, 2.9–9.1° |
+| [02](nav/2026-11-30-run02-ours.csv) | Ours (A* and pure pursuit), room goals, cleared room | 5 of 5 | 123 s | 18.4 / 16.5 m (+11%) | 4.3–6.7 cm, 1.8–4.8° |
+| [03](nav/2026-11-30-run03-nav2.csv) | Nav2, room goals, cleared room, straight after run 02 | 5 of 5 | 122 s | 18.5 / 16.6 m (+11%) | 3.7–4.4 cm, 2.1–14.1° |
 
 Run 01's goals, against the same goals in Nav2's loopback simulator on the laptop, on the same map:
 
@@ -198,3 +200,20 @@ Run 01's goals, against the same goals in Nav2's loopback simulator on the lapto
 | 5 | 16.8 s | 1.72 / 1.70 m | 4.3 cm, 4.6° | 16.3 s, 1.68 / 1.69 m |
 
 - **Run 01:** Nav2's first run on the robot (`config/nav2.yaml`, 0.2 m/s). Goals 4 and 5 took about as long and drove about as far as in the simulator. Goals 1–3 took 10–14 s longer and drove 0.5–1.2 m further because the room wasn't clear: someone stood in front of the robot during one goal, a ledge lay on the way to goal 2, and something was in the way of goal 3. It went round each, and stopped inside Nav2's 5 cm and 14° every time. For comparisons, Nav2 and our own stack run on the same day, in the same room.
+
+Runs 02 and 03's goals ([chart](nav/2026-11-30-run02-run03-ours-vs-nav2.png)):
+
+| Goal | Ours: time, path / straight line | Nav2: time, path / straight line | Ours stopped from the goal | Nav2 stopped from the goal |
+| --- | --- | --- | --- | --- |
+| 1 | 20.7 s, 3.46 / 3.32 m | 20.7 s, 3.51 / 3.27 m | 4.4 cm, 3.0° | 3.7 cm, 2.2° |
+| 2 | 32.7 s, 5.55 / 4.84 m | 31.5 s, 5.65 / 4.85 m | 4.6 cm, 2.6° | 4.3 cm, 3.7° |
+| 3 | 31.2 s, 4.03 / 3.30 m | 29.6 s, 4.05 / 3.33 m | 6.7 cm, 4.8° | 3.7 cm, 2.1° |
+| 4 | 22.6 s, 3.64 / 3.40 m | 23.6 s, 3.53 / 3.43 m | 4.3 cm, 1.8° | 3.9 cm, 14.1° |
+| 5 | 15.8 s, 1.74 / 1.69 m | 16.5 s, 1.73 / 1.69 m | 4.5 cm, 3.3° | 4.4 cm, 5.6° |
+
+![Runs 02 and 03: time, path driven and heading error at each room goal, ours against Nav2](nav/2026-11-30-run02-run03-ours-vs-nav2.png)
+
+- **Runs 02 and 03:** our stack (`ros2 launch robot_description robot_nav.launch.py`), then Nav2, back to back from the start mark, in the room cleared of what isn't on the map. Within 1% of each other on time (122.9 against 122.0 s) and path driven (18.42 against 18.46 m). Ours stopped nearer the goals' headings, 3.1° off on average against Nav2's 5.5°; Nav2 stopped nearer their positions, 4.0 cm against 4.9 cm. At goal 3, ours read 6.7 cm away once still, past the 5 cm it had arrived within: its map pose moved while it turned on the spot to the goal's heading.
+- **Planned paths** ([picture](nav/2026-11-30-sim-plans-ours-vs-nav2.png)): each stack's first plan for each goal, in Nav2's loopback simulator on the same map, each leg starting from the goal before. Ours, A* on the 5 cm grid, runs straight and turns at 45°, 18.63 m in all; Nav2's NavFn is smoother but wavier, 19.30 m.
+
+![Both stacks' planned paths to the room goals in the loopback simulator](nav/2026-11-30-sim-plans-ours-vs-nav2.png)
