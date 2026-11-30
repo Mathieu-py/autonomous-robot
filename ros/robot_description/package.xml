@@ -3,7 +3,7 @@
 <package format="3">
   <name>robot_description</name>
   <version>0.1.0</version>
-  <description>The robot's URDF, its shared drive geometry, and launch files and configs for its frames, odometry, the two EKFs, the LiDAR and SLAM Toolbox.</description>
+  <description>The robot's URDF, its shared drive geometry, and launch files and configs for its frames, odometry, the two EKFs, the LiDAR, SLAM Toolbox and Nav2.</description>
   <maintainer email="mathieu.sevestre@gmail.com">Mathieu Sevestre</maintainer>
   <license>MIT</license>
 
@@ -11,6 +11,15 @@
 
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
+  <exec_depend>nav2_behaviors</exec_depend>
+  <exec_depend>nav2_bt_navigator</exec_depend>
+  <exec_depend>nav2_controller</exec_depend>
+  <exec_depend>nav2_costmap_2d</exec_depend>
+  <exec_depend>nav2_lifecycle_manager</exec_depend>
+  <exec_depend>nav2_navfn_planner</exec_depend>
+  <exec_depend>nav2_planner</exec_depend>
+  <exec_depend>nav2_regulated_pure_pursuit_controller</exec_depend>
+  <exec_depend>nav2_velocity_smoother</exec_depend>
   <exec_depend>robot_ekf</exec_depend>
   <exec_depend>robot_localization</exec_depend>
   <exec_depend>robot_state_publisher</exec_depend>

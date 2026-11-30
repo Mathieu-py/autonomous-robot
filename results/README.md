@@ -176,3 +176,9 @@ Run 01's distances ([2026-11-27-run01-first-map-tape.csv](maps/2026-11-27-run01-
 Four of the five differences are well inside their ±22 mm. The fifth, the box's length, is 1.6 times it, and there the map can only say the box is at least that long.
 
 - **Run 01:** 113 × 195 cells (5.65 × 9.75 m). The long strip at the bottom is a hallway, seen through a doorway. The box is the one used to check which way the LiDAR faces, beside where the robot started. Its far end isn't marked as wall, only its two sides reach it, so its length is the least certain distance. The lower part narrows by 11 cm between the two tape lines; the map has it narrowing by 10 cm. The robot was also steered round the room by watching only the map in RViz, passing close to objects.
+
+## Navigation ([nav/](nav/))
+
+Goal runs from `tools/goal_runs.py` ([pi-setup section 13](../docs/pi-setup.md#13-driving-to-goals-with-nav2)): on a saved map, the robot drives the goals in a `goals-<map>.csv` one after another, and each run logs whether it was reached, its time, the path driven (from the map pose, `map → base_link`) against the straight line from where it started, and how far from the goal's position and heading it stopped. Nav2 and our own planner and follower drive the same goals, so their CSVs compare directly.
+
+- [goals-room.csv](nav/goals-room.csv) ([picture](nav/goals-room.png)): five goals spread over the room mapped on 29 November 2026 (`~/maps/room`), ending back on the start mark.

@@ -275,4 +275,27 @@ ros2 launch robot_description localization.launch.py
 
 `map:=<path>` loads a pose graph other than `~/maps/room` (given without its extension). It logs `Activating`. On the laptop, RViz with Fixed Frame `map`, a **Map** display on `/map` and a **LaserScan** display on `/scan` shows the scan on the map's walls. Started anywhere else, set the pose with RViz's **2D Pose Estimate** (click where the robot is and drag the way it faces), and the scan snaps onto the walls.
 
-**Check:** drive a loop with teleop and come back to the mark. The scan stays on the walls, and `ros2 run tf2_ros tf2_echo map base_link` reads within a few cm and about 1° of where it started, while `odom → base_link` alone drifts.
+**Check:** drive a loop with teleop and come back to the mark. The scan stays on the walls, and `ros2 run tf2_ros tf2_echo map base_link` reads within a few cm and about 1° of where it started, while `odom → base_link` alone drifts. Measured on 29 November 2026, on the room mapped that day: back on ticks at the deck's front and rear edges after a loop, the map pose read 3 mm and 0.4° from where it started, and that includes how closely the robot was parked back. Started 44 cm ahead of the mark and turned slightly right, with its pose set by 2D Pose Estimate, it read 43 cm ahead and 6° right.
+
+## 13. Driving to goals with Nav2
+
+Nav2 plans a path on the saved map and drives it. It's the yardstick for our own planner and follower (milestone 4): both drive the same goals and are compared on time and path length. `config/nav2.yaml` is Nav2's default config cut down to the servers `nav2.launch.py` starts, with lines marked `ours`: A* (NavFn) through the map's free space only, Regulated Pure Pursuit at 0.2 m/s, costmaps from `/scan` around the deck's 12 cm radius (raise `robot_radius` when the bumper goes on), a goal tolerance of 5 cm and 14°, and a velocity smoother inside `robot.yaml`'s wheel limits. The `rosdep install` line in section 2 installs it. It needs no map server, because localization publishes `/map`.
+
+With localization running (section 12) and teleop closed (both publish `/cmd_vel`), in another terminal on the Pi:
+
+```bash
+ros2 launch robot_description nav2.launch.py
+```
+
+It logs `Managed nodes are active`. In RViz on the laptop (section 12's displays), click **2D Goal Pose** where the robot should go and drag the way it should face: it plans, drives there and turns to that heading. A **Path** display on `/plan` shows the plan. It sees only what the LiDAR sees, 15 cm up, so lower things and drops aren't on its costmaps, and there's no bumper yet: stay beside it. To stop it, send a goal where it stands, or Ctrl+C the launch; the bridge zeroes the wheels 1 s after the last `/cmd_vel`.
+
+To drive a list of goals one after another and log each run, on the Pi:
+
+```bash
+cd ~/robot_ws/src/autonomous-robot
+python3 tools/goal_runs.py results/nav/goals-room.csv results/nav/<YYYY-MM-DD>-run01-nav2.csv
+```
+
+The goals CSV gives each goal's `x_m`, `y_m` and `yaw_deg` in the `map` frame; [goals-room.png](../results/nav/goals-room.png) shows the room's five, which end back on the start mark. A goal counts as reached once the robot stands still, neither moving nor turning, within 10 cm of it, and fails after 90 s. Each row logs whether it was reached, the time, the path driven and the straight line, and how far from the goal's position and heading the robot stopped. Ctrl+C sends a goal where the robot stands, which stops it.
+
+**Check:** started on the mark, all five goals are reached, each within 5 cm and 14°, and the robot ends back on the mark. In Nav2's loopback simulator on the laptop, on the room's map, each took 16–33 s, with paths at most 18% longer than the straight lines.
