@@ -7,9 +7,16 @@ tools/goal_runs.py."""
 from launch import LaunchDescription
 from launch_ros.actions import Node
 
+# As nav2.yaml's costmaps: the deck, and the clearance kept from walls.
+ROBOT_RADIUS_M = 0.12
+INFLATION_RADIUS_M = 0.35
+
 
 def generate_launch_description():
     return LaunchDescription([
-        Node(package="robot_nav", executable="planner_node"),
-        Node(package="robot_nav", executable="follower_node"),
+        Node(package="robot_nav", executable="planner_node",
+             parameters=[{"robot_radius_m": ROBOT_RADIUS_M,
+                          "inflation_radius_m": INFLATION_RADIUS_M}]),
+        Node(package="robot_nav", executable="follower_node",
+             parameters=[{"robot_radius_m": ROBOT_RADIUS_M}]),
     ])

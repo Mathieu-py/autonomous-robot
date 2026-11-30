@@ -4,6 +4,7 @@
 #include <cmath>
 #include <vector>
 
+#include "robot_nav/geometry.hpp"
 #include "robot_nav/velocity_ramp.hpp"
 
 // Whether the LiDAR sees something in the deck's way, straight ahead, within
@@ -11,12 +12,16 @@
 // against what isn't on the saved map. No ROS.
 namespace robot_nav {
 
-struct Point2d {
-  double x_m;
-  double y_m;
-};
-
 constexpr double kStopMarginM = 0.05;
+
+// A ray's end in base_link, from the LiDAR's pose on the robot and the ray's
+// angle in the LiDAR's frame.
+inline Point2d point_in_base(const Pose2d& laser, double range_m,
+                             double angle_rad) {
+  const double base_angle_rad = laser.yaw_rad + angle_rad;
+  return {laser.x_m + range_m * std::cos(base_angle_rad),
+          laser.y_m + range_m * std::sin(base_angle_rad)};
+}
 
 // Points in base_link: x ahead, y to the left. reaction_s: from the scan to
 // the command that stops for it.

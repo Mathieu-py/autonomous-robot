@@ -59,6 +59,7 @@ Finished on 30 November 2026. Click a goal in RViz and the robot drives there, w
 ## Not done yet
 
 - **Going round what isn't on the map:** milestone 5's local avoidance. Until then our stack waits for the way to clear.
+- **Turning while it waits.** While the LiDAR stop holds it, the robot doesn't turn either, so a wall just inside the stop zone, as when it turns on the spot near one at the start of a goal, holds it until a fresher scan shortens the zone. It happened once in the simulator, with the laptop busy. Turning on the spot toward the path while waiting would clear it, and is safe for a round robot.
 - **The bumper,** and with it a larger `robot_radius` for both stacks. At 12 cm, the deck's own radius, with walls known only to the nearest 5 cm cell, the tightest gap either planner allows could leave the deck touching a wall. The extra cost near walls keeps paths clear of that in practice: in the simulator, our plans stayed 30 cm or more from the room's walls.
 - **Repeat runs.** Each stack drove the five goals once in the cleared room, so how much a run varies from the next is unknown; the 1% differences may well be inside it. In the simulator, the same goals took 119.0 s with ours and 114.9 s with Nav2.
 - **The driven paths.** `goal_runs.py` keeps each run's totals, not the poses along the way, so the robot's paths can't be drawn yet.

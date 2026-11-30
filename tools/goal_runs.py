@@ -4,7 +4,8 @@ by the robot's map pose (map -> base_link): time, path length, success.
 Sends each goal on /goal_pose, which RViz's "2D Goal Pose" uses, so it measures
 Nav2 and our own planner and follower alike. A goal counts as reached once the
 robot stands still within ARRIVED_M of it; one that takes longer than
-TIMEOUT_S fails. Ctrl+C sends a goal where the robot is, which stops it.
+TIMEOUT_S fails and is stopped. Ctrl+C stops it too, with a goal where the
+robot stands.
 
 Usage (ROS 2 sourced; localization and a navigation stack running), on the Pi:
   python3 tools/goal_runs.py <goals.csv> <results.csv>
@@ -74,6 +75,20 @@ def yaw_error_deg(yaw, goal_yaw):
     return math.degrees(abs(math.remainder(yaw - goal_yaw, 2 * math.pi)))
 
 
+def result_row(name, goal_yaw, tracker, arrival_s):
+    """One run's CSV row, from its first pose to its last."""
+    _, start_x, start_y, _ = tracker.poses[0]
+    _, _, _, end_yaw = tracker.poses[-1]
+    goal_x, goal_y = tracker.goal
+    return {"goal": name, "success": arrival_s is not None,
+            "time_s": "" if arrival_s is None else round(arrival_s, 2),
+            "path_m": round(tracker.path_m, 3),
+            "straight_m": round(math.hypot(goal_x - start_x,
+                                           goal_y - start_y), 3),
+            "end_error_m": round(tracker.distance_to_goal(), 3),
+            "end_yaw_error_deg": round(yaw_error_deg(end_yaw, goal_yaw), 1)}
+
+
 def main():
     if len(sys.argv) != 3:
         sys.exit(__doc__)
@@ -120,10 +135,31 @@ def main():
         goal.pose.orientation.w = math.cos(yaw / 2)
         goal_publisher.publish(goal)
 
+    def wait_for_pose():
+        pose = read_pose()
+        while pose is None:
+            print(f"Waiting for {MAP_FRAME} -> {BASE_FRAME} (is localization "
+                  "running?)")
+            spin_for(1.0)
+            pose = read_pose()
+        return pose
+
+    def stop_where_it_stands():
+        """A goal where the robot stands stops both stacks."""
+        pose = read_pose()
+        if pose is None:
+            print("No map pose: no stop goal sent.")
+            return
+        send_goal(*pose)
+        spin_for(0.5)  # to send it before exiting
+
     def run_to(x, y, yaw):
-        """Drives to one goal; returns its tracker and arrival time, or None."""
+        """Drives to one goal from where the robot stands; returns its tracker
+        and arrival time, or None once stopped after TIMEOUT_S."""
         tracker = RunTracker(x, y)
+        start_pose = wait_for_pose()
         start_s = time.monotonic()
+        tracker.feed(start_s, *start_pose)
         send_goal(x, y, yaw)
         while time.monotonic() - start_s < TIMEOUT_S:
             spin_for(POSE_PERIOD_S)
@@ -133,34 +169,21 @@ def main():
             tracker.feed(time.monotonic(), *pose)
             if tracker.has_arrived():
                 return tracker, time.monotonic() - STILL_S - start_s
+        print(f"Not reached in {TIMEOUT_S:.0f} s: stopping.")
+        stop_where_it_stands()
         return tracker, None
-
-    while read_pose() is None:
-        print(f"Waiting for {MAP_FRAME} -> {BASE_FRAME} (is localization "
-              "running?)")
-        spin_for(1.0)
 
     rows = []
     try:
         for name, x, y, yaw in goals:
             spin_for(PAUSE_S)
-            start = read_pose()
             tracker, arrival_s = run_to(x, y, yaw)
-            end = tracker.poses[-1] if tracker.poses else (0.0, *start)
-            row = {"goal": name, "success": arrival_s is not None,
-                   "time_s": round(arrival_s, 2) if arrival_s else "",
-                   "path_m": round(tracker.path_m, 3),
-                   "straight_m": round(math.hypot(x - start[0],
-                                                  y - start[1]), 3),
-                   "end_error_m": round(math.hypot(x - end[1], y - end[2]), 3),
-                   "end_yaw_error_deg": round(yaw_error_deg(end[3], yaw), 1)}
+            row = result_row(name, yaw, tracker, arrival_s)
             rows.append(row)
             print(row)
     except KeyboardInterrupt:
-        pose = read_pose()
-        if pose:
-            send_goal(*pose)  # a goal where it stands: both stacks stop
-        print("Interrupted: sent a goal where the robot stands.")
+        print("Interrupted: stopping.")
+        stop_where_it_stands()
     finally:
         if rows:
             with open(sys.argv[2], "w", newline="") as f:

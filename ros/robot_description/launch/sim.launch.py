@@ -34,7 +34,8 @@ def generate_launch_description():
              parameters=[{"base_frame_id": "base_link", "scan_frame_id": "laser",
                           "publish_clock": False, "scan_range_max": 12.0}],
              remappings=[("odom", "ekf/odom")]),
-        # The simulator waits for its first pose.
+        # Late enough that the simulator has found the LiDAR's frame: it stops
+        # looking at its first pose, and without it publishes no scans.
         TimerAction(period=3.0, actions=[ExecuteProcess(cmd=[
             "ros2", "topic", "pub", "--times", "3", "--rate", "1", "/initialpose",
             "geometry_msgs/msg/PoseWithCovarianceStamped", ON_THE_START_MARK])]),

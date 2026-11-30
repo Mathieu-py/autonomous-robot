@@ -81,6 +81,22 @@ TEST(PathFollower, SteersLeftTowardsAPathOnItsLeft) {
   EXPECT_GT(velocity.turn_radps, 0.0);
 }
 
+TEST(PathFollower, SteersRightTowardsAPathOnItsRight) {
+  PathFollower follower;
+  follower.follow(straight_path(2.0));
+  const Velocity velocity = follower.velocity_from({0.0, 0.1, 0.0});
+  EXPECT_GT(velocity.speed_mps, 0.0);
+  EXPECT_LT(velocity.turn_radps, 0.0);
+}
+
+TEST(PathFollower, TurnsOnTheSpotRightToFaceAPathOnItsRight) {
+  PathFollower follower;
+  follower.follow(straight_path(2.0));
+  const Velocity velocity = follower.velocity_from({0.0, 0.0, 1.6});
+  EXPECT_EQ(velocity.speed_mps, 0.0);
+  EXPECT_EQ(velocity.turn_radps, -PathFollower::kTurnRadps);
+}
+
 TEST(PathFollower, TurnsOnTheSpotToFaceAPathBehindIt) {
   PathFollower follower;
   follower.follow(straight_path(2.0));
@@ -112,6 +128,14 @@ TEST(PathFollower, TurnsToTheGoalsHeadingOnceThere) {
   const Velocity velocity = follower.velocity_from({0.97, 0.0, 0.0});
   EXPECT_EQ(velocity.speed_mps, 0.0);
   EXPECT_GT(velocity.turn_radps, 0.0);
+}
+
+TEST(PathFollower, TurnsRightToTheGoalsHeadingOnceThere) {
+  PathFollower follower;
+  follower.follow(straight_path(1.0, -kPi / 2));
+  const Velocity velocity = follower.velocity_from({0.97, 0.0, 0.0});
+  EXPECT_EQ(velocity.speed_mps, 0.0);
+  EXPECT_LT(velocity.turn_radps, 0.0);
 }
 
 TEST(PathFollower, KeepsTurningToTheHeadingThoughItDriftsOffTheGoal) {

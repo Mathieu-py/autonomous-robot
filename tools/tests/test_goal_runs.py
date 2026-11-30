@@ -2,7 +2,8 @@ import math
 
 import pytest
 
-from goal_runs import STILL_S, RunTracker, read_goals, yaw_error_deg
+from goal_runs import (STILL_S, RunTracker, read_goals, result_row,
+                       yaw_error_deg)
 
 
 def drive(tracker, points, start_s=0.0, period_s=0.05):
@@ -30,6 +31,13 @@ def test_moving_near_the_goal_is_not_arriving():
     assert not tracker.has_arrived()
 
 
+def test_creeping_at_approach_speed_is_not_arriving():
+    tracker = RunTracker(1.0, 0.0)
+    # 0.05 m/s, both followers' slowest approach: 2.5 mm a pose.
+    drive(tracker, [(0.92 + 0.0025 * i, 0.0) for i in range(30)])
+    assert not tracker.has_arrived()
+
+
 def test_turning_on_the_spot_at_the_goal_is_not_arriving():
     tracker = RunTracker(1.0, 0.0)
     drive(tracker, [(0.97, 0.0, 0.05 * i) for i in range(40)])
@@ -52,3 +60,20 @@ def test_reads_goals_in_radians(tmp_path):
     path = tmp_path / "goals.csv"
     path.write_text("goal,x_m,y_m,yaw_deg\n1,0.5,-1.0,90\n")
     assert read_goals(path) == [("1", 0.5, -1.0, pytest.approx(math.pi / 2))]
+
+
+def test_result_row_measures_from_the_first_pose_to_the_last():
+    tracker = RunTracker(1.0, 0.0)
+    drive(tracker, [(0.0, 0.0, 0.0), (0.5, 0.0, 0.0),
+                    (0.97, 0.0, math.radians(80))])
+    assert result_row("1", math.radians(90), tracker, 12.3456) == {
+        "goal": "1", "success": True, "time_s": 12.35, "path_m": 0.97,
+        "straight_m": 1.0, "end_error_m": 0.03, "end_yaw_error_deg": 10.0}
+
+
+def test_result_row_of_a_timed_out_run_has_no_time():
+    tracker = RunTracker(1.0, 0.0)
+    drive(tracker, [(0.0, 0.0), (0.2, 0.0)])
+    row = result_row("2", 0.0, tracker, None)
+    assert row["success"] is False
+    assert row["time_s"] == ""

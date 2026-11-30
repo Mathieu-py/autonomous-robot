@@ -27,9 +27,8 @@ class PlannerNode : public rclcpp::Node {
  public:
   PlannerNode()
       : Node("planner"),
-        robot_radius_m_(declare_parameter("robot_radius_m", kRobotRadiusM)),
-        inflation_radius_m_(
-            declare_parameter("inflation_radius_m", kInflationRadiusM)),
+        robot_radius_m_(declare_parameter<double>("robot_radius_m")),
+        inflation_radius_m_(declare_parameter<double>("inflation_radius_m")),
         base_frame_(declare_parameter("base_frame", "base_link")),
         tf_buffer_(get_clock()),
         tf_listener_(tf_buffer_) {
@@ -44,10 +43,6 @@ class PlannerNode : public rclcpp::Node {
   }
 
  private:
-  // As nav2.yaml's costmaps: the deck, and the clearance kept from walls.
-  static constexpr double kRobotRadiusM = 0.12;
-  static constexpr double kInflationRadiusM = 0.35;
-
   void on_map(const nav_msgs::msg::OccupancyGrid& map) {
     map_frame_ = map.header.frame_id;
     map_info_ = map.info;
@@ -94,6 +89,7 @@ class PlannerNode : public rclcpp::Node {
                   goal_clearance_m());
       return {};
     }
+    // Not the start: teleop or drift can leave the robot nearer a wall.
     std::vector<Cell> cells = AStar(*grid_).plan(*start, goal_cell);
     if (cells.empty()) {
       RCLCPP_WARN(get_logger(), "No path from the robot to the goal");
@@ -152,7 +148,7 @@ class PlannerNode : public rclcpp::Node {
     return length_m;
   }
 
-  // Cell centres, each facing the next; the last is the goal itself.
+  // Cell centres, then the goal itself: the follower reads only its heading.
   void publish(const std::vector<Cell>& cells,
                const geometry_msgs::msg::PoseStamped& goal) {
     nav_msgs::msg::Path path;
@@ -162,10 +158,6 @@ class PlannerNode : public rclcpp::Node {
       geometry_msgs::msg::PoseStamped pose;
       pose.header = path.header;
       pose.pose.position = centre_of(cells[i]);
-      const double yaw = std::atan2(cells[i + 1].row - cells[i].row,
-                                    cells[i + 1].col - cells[i].col);
-      pose.pose.orientation.z = std::sin(yaw / 2.0);
-      pose.pose.orientation.w = std::cos(yaw / 2.0);
       path.poses.push_back(pose);
     }
     if (!cells.empty()) {

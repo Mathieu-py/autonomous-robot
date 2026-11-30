@@ -45,7 +45,7 @@ class FollowerNode : public rclcpp::Node {
  public:
   FollowerNode()
       : Node("follower"),
-        robot_radius_m_(declare_parameter("robot_radius_m", kRobotRadiusM)),
+        robot_radius_m_(declare_parameter<double>("robot_radius_m")),
         base_frame_(declare_parameter("base_frame", "base_link")),
         tf_buffer_(get_clock()),
         tf_listener_(tf_buffer_) {
@@ -77,8 +77,7 @@ class FollowerNode : public rclcpp::Node {
   }
 
  private:
-  static constexpr double kPeriodS = 0.05;       // as nav2.yaml's controller
-  static constexpr double kRobotRadiusM = 0.12;  // as the planner's
+  static constexpr double kPeriodS = 0.05;  // as nav2.yaml's controller
   // Older than this, localization, the EKF or the LiDAR has stopped.
   static constexpr double kMaxAgeS = 0.5;
   static constexpr char kNoPicoStop[] = "none";  // as pico_bridge publishes
@@ -112,10 +111,8 @@ class FollowerNode : public rclcpp::Node {
       if (!(range_m >= scan.range_min && range_m <= scan.range_max)) {
         continue;  // no echo
       }
-      const double angle_rad =
-          laser->yaw_rad + scan.angle_min + i * scan.angle_increment;
-      scan_points_.push_back({laser->x_m + range_m * std::cos(angle_rad),
-                              laser->y_m + range_m * std::sin(angle_rad)});
+      scan_points_.push_back(point_in_base(
+          *laser, range_m, scan.angle_min + i * scan.angle_increment));
     }
     scan_stamp_ = scan.header.stamp;
   }

@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "robot_nav/geometry.hpp"
 #include "robot_nav/velocity_ramp.hpp"
 
 // Pure pursuit along a path to its last pose, with nav2.yaml's Regulated Pure
@@ -15,12 +16,6 @@
 // to the goal's heading. Turn rates stay under 1.5 rad/s by construction:
 // 0.2 + 1.5 x 0.085 = 0.33 <= 0.46 m/s, robot.yaml's wheel limit. No ROS.
 namespace robot_nav {
-
-struct Pose2d {
-  double x_m;
-  double y_m;
-  double yaw_rad;
-};
 
 class PathFollower {
  public:
@@ -42,7 +37,7 @@ class PathFollower {
   // An empty path stops the robot.
   void follow(std::vector<Pose2d> path) {
     path_ = std::move(path);
-    closest_ = 0;
+    closest_index_ = 0;
     phase_ = path_.empty() ? Phase::kStopped : Phase::kDriving;
   }
 
@@ -62,7 +57,8 @@ class PathFollower {
       case Phase::kDriving:
         return driving_velocity(robot);
       case Phase::kTurningToGoalHeading:
-        return goal_heading_velocity(robot);
+        // The ramp's stop from the full rate turns about the tolerance more.
+        return turning_toward(goal_heading_error_rad(robot));
       case Phase::kStopped:
         break;
     }
@@ -82,7 +78,7 @@ class PathFollower {
         -dx * std::sin(robot.yaw_rad) + dy * std::cos(robot.yaw_rad);
     const double bearing_rad = std::atan2(left_m, ahead_m);
     if (std::abs(bearing_rad) > kTurnOnTheSpotRad) {
-      return {0.0, std::copysign(kTurnRadps, bearing_rad)};
+      return turning_toward(bearing_rad);
     }
     // The arc through the robot and the target, tangent to its heading.
     const double curvature = 2.0 * left_m / (dx * dx + dy * dy);
@@ -91,14 +87,16 @@ class PathFollower {
     return {speed_mps, speed_mps * curvature};
   }
 
-  // The first point a lookahead away, past the closest so far; else the goal.
+  // Moves closest_index_ on; then the first point a lookahead away, else the
+  // goal.
   const Pose2d& lookahead_point(const Pose2d& robot) {
-    for (size_t i = closest_ + 1; i < path_.size(); ++i) {
-      if (distance_m(robot, path_[i]) < distance_m(robot, path_[closest_])) {
-        closest_ = i;
+    for (size_t i = closest_index_ + 1; i < path_.size(); ++i) {
+      if (distance_m(robot, path_[i]) <
+          distance_m(robot, path_[closest_index_])) {
+        closest_index_ = i;
       }
     }
-    for (size_t i = closest_; i < path_.size(); ++i) {
+    for (size_t i = closest_index_; i < path_.size(); ++i) {
       if (distance_m(robot, path_[i]) >= kLookaheadM) {
         return path_[i];
       }
@@ -120,13 +118,9 @@ class PathFollower {
     return speed_mps;
   }
 
-  // On the spot, as fast as it can turn and still stop by the goal's heading.
-  Velocity goal_heading_velocity(const Pose2d& robot) const {
-    const double error_rad = goal_heading_error_rad(robot);
-    const double stoppable_radps =
-        std::sqrt(2.0 * VelocityRamp::kTurnAccelRadps2 * std::abs(error_rad));
-    return {0.0,
-            std::copysign(std::min(kTurnRadps, stoppable_radps), error_rad)};
+  // On the spot, at the full rate.
+  static Velocity turning_toward(double angle_rad) {
+    return {0.0, std::copysign(kTurnRadps, angle_rad)};
   }
 
   double goal_heading_error_rad(const Pose2d& robot) const {
@@ -139,7 +133,7 @@ class PathFollower {
   }
 
   std::vector<Pose2d> path_;
-  size_t closest_ = 0;
+  size_t closest_index_ = 0;
   Phase phase_ = Phase::kStopped;
 };
 

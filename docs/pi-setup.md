@@ -279,7 +279,7 @@ ros2 launch robot_description localization.launch.py
 
 ## 13. Driving to goals with Nav2
 
-Nav2 plans a path on the saved map and drives it. It's the yardstick for our own planner and follower (milestone 4): both drive the same goals and are compared on time and path length. `config/nav2.yaml` is Nav2's default config cut down to the servers `nav2.launch.py` starts, with lines marked `ours`: A* (NavFn) through the map's free space only, Regulated Pure Pursuit at 0.2 m/s, costmaps from `/scan` around the deck's 12 cm radius (raise `robot_radius` when the bumper goes on), a goal tolerance of 5 cm and 14°, and a velocity smoother inside `robot.yaml`'s wheel limits. The `rosdep install` line in section 2 installs it. It needs no map server, because localization publishes `/map`.
+Nav2 plans a path on the saved map and drives it. It's the yardstick for our own planner and follower (milestone 4): both drive the same goals and are compared on time and path length. `config/nav2.yaml` is Nav2's default config cut down to the servers `nav2.launch.py` starts, with lines marked `ours`: A* (NavFn) through the map's free space only, Regulated Pure Pursuit at 0.2 m/s, costmaps from `/scan` around the deck's 12 cm radius (raise `robot_radius` when the bumper goes on, and `ROBOT_RADIUS_M` in `robot_nav.launch.py`), a goal tolerance of 5 cm and 14°, and a velocity smoother inside `robot.yaml`'s wheel limits. The `rosdep install` line in section 2 installs it. It needs no map server, because localization publishes `/map`.
 
 With localization running (section 12) and teleop closed (both publish `/cmd_vel`), in another terminal on the Pi:
 
@@ -302,7 +302,7 @@ It writes to the Pi's home folder, not into the repo: a results file there would
 scp msevestre@robot-pi.local:~/<YYYY-MM-DD>-runNN-nav2.csv ~/robot_ws/src/autonomous-robot/results/nav/
 ```
 
-The goals CSV gives each goal's `x_m`, `y_m` and `yaw_deg` in the `map` frame; [goals-room.png](../results/nav/goals-room.png) shows the room's five, which end back on the start mark. A goal counts as reached once the robot stands still, neither moving nor turning, within 10 cm of it, and fails after 90 s. Each row logs whether it was reached, the time, the path driven and the straight line, and how far from the goal's position and heading the robot stopped. Ctrl+C sends a goal where the robot stands, which stops it.
+The goals CSV gives each goal's `x_m`, `y_m` and `yaw_deg` in the `map` frame; [goals-room.png](../results/nav/goals-room.png) shows the room's five, which end back on the start mark. A goal counts as reached once the robot stands still, neither moving nor turning, within 10 cm of it, and fails after 90 s, when it's stopped with a goal where the robot stands. Each row logs whether it was reached, the time, the path driven and the straight line, and how far from the goal's position and heading the robot stopped. Ctrl+C sends a goal where the robot stands, which stops it.
 
 **Check:** started on the mark, all five goals are reached, each within 5 cm and 14.3° (0.25 rad), and the robot ends back on the mark. In Nav2's loopback simulator on the laptop, on the room's map, each took 16–33 s, with paths at most 18% longer than the straight lines. Measured on 30 November 2026: all five reached, each within 4.5 cm and 9.1° ([results](../results/README.md#navigation-nav)); goals 1–3 took 10–14 s longer than in the simulator, going round a person, a ledge and something in the way.
 
