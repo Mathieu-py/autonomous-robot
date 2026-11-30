@@ -43,12 +43,13 @@ jobs:
           rosdep install -y --ignore-src --skip-keys robot_description \
             --from-paths src/autonomous-robot/ros/pico_bridge \
             src/autonomous-robot/ros/wheel_odometry \
-            src/autonomous-robot/ros/robot_ekf
+            src/autonomous-robot/ros/robot_ekf \
+            src/autonomous-robot/ros/robot_nav
       - name: Build and test
         shell: bash
         run: |
           source /opt/ros/jazzy/setup.bash
           # Up to, so robot_description (pico_bridge's run dependency) is installed.
-          colcon build --packages-up-to pico_bridge wheel_odometry robot_ekf
-          colcon test --packages-select pico_bridge wheel_odometry robot_ekf
+          colcon build --packages-up-to pico_bridge wheel_odometry robot_ekf robot_nav
+          colcon test --packages-select pico_bridge wheel_odometry robot_ekf robot_nav
           colcon test-result --verbose

@@ -182,3 +182,19 @@ Four of the five differences are well inside their ±22 mm. The fifth, the box's
 Goal runs from `tools/goal_runs.py` ([pi-setup section 13](../docs/pi-setup.md#13-driving-to-goals-with-nav2)): on a saved map, the robot drives the goals in a `goals-<map>.csv` one after another, and each run logs whether it was reached, its time, the path driven (from the map pose, `map → base_link`) against the straight line from where it started, and how far from the goal's position and heading it stopped. Nav2 and our own planner and follower drive the same goals, so their CSVs compare directly.
 
 - [goals-room.csv](nav/goals-room.csv) ([picture](nav/goals-room.png)): five goals spread over the room mapped on 29 November 2026 (`~/maps/room`), ending back on the start mark.
+
+| Run | What | Reached | Time | Path / straight lines | Stopped from the goals |
+| --- | --- | --- | --- | --- | --- |
+| [01](nav/2026-11-30-run01-nav2.csv) | Nav2, room goals, with a person and things in the way | 5 of 5 | 156 s | 20.9 / 16.7 m (+25%) | 3.7–4.5 cm, 2.9–9.1° |
+
+Run 01's goals, against the same goals in Nav2's loopback simulator on the laptop, on the same map:
+
+| Goal | Time | Path / straight line | Stopped from the goal | Simulator: time, path / straight line |
+| --- | --- | --- | --- | --- |
+| 1 | 34.6 s | 3.89 / 3.33 m | 3.7 cm, 8.5° | 20.8 s, 3.41 / 3.30 m |
+| 2 | 42.9 s | 6.76 / 4.89 m | 4.5 cm, 9.1° | 32.5 s, 5.51 / 4.84 m |
+| 3 | 37.3 s | 4.96 / 3.35 m | 4.4 cm, 2.9° | 24.0 s, 3.92 / 3.32 m |
+| 4 | 24.5 s | 3.59 / 3.42 m | 4.4 cm, 7.1° | 21.2 s, 3.40 / 3.42 m |
+| 5 | 16.8 s | 1.72 / 1.70 m | 4.3 cm, 4.6° | 16.3 s, 1.68 / 1.69 m |
+
+- **Run 01:** Nav2's first run on the robot (`config/nav2.yaml`, 0.2 m/s). Goals 4 and 5 took about as long and drove about as far as in the simulator. Goals 1–3 took 10–14 s longer and drove 0.5–1.2 m further because the room wasn't clear: someone stood in front of the robot during one goal, a ledge lay on the way to goal 2, and something was in the way of goal 3. It went round each, and stopped inside Nav2's 5 cm and 14° every time. For comparisons, Nav2 and our own stack run on the same day, in the same room.

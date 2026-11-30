@@ -1,0 +1,43 @@
+cmake_minimum_required(VERSION 3.16)
+project(robot_nav)
+
+set(CMAKE_CXX_STANDARD 20)
+add_compile_options(-Wall -Wextra -Wpedantic)
+include_directories(include)
+
+find_package(ament_cmake REQUIRED)
+find_package(builtin_interfaces REQUIRED)
+find_package(geometry_msgs REQUIRED)
+find_package(nav_msgs REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(sensor_msgs REQUIRED)
+find_package(tf2_ros REQUIRED)
+
+add_executable(planner_node src/planner_node.cpp)
+target_link_libraries(planner_node PRIVATE
+  rclcpp::rclcpp
+  tf2_ros::tf2_ros
+  ${geometry_msgs_TARGETS}
+  ${nav_msgs_TARGETS})
+
+add_executable(follower_node src/follower_node.cpp)
+target_link_libraries(follower_node PRIVATE
+  rclcpp::rclcpp
+  tf2_ros::tf2_ros
+  ${builtin_interfaces_TARGETS}
+  ${geometry_msgs_TARGETS}
+  ${nav_msgs_TARGETS}
+  ${sensor_msgs_TARGETS})
+
+install(TARGETS planner_node follower_node DESTINATION lib/${PROJECT_NAME})
+
+if(BUILD_TESTING)
+  find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(cost_grid_test test/cost_grid_test.cpp)
+  ament_add_gtest(a_star_test test/a_star_test.cpp)
+  ament_add_gtest(path_follower_test test/path_follower_test.cpp)
+  ament_add_gtest(scan_stop_test test/scan_stop_test.cpp)
+  ament_add_gtest(velocity_ramp_test test/velocity_ramp_test.cpp)
+endif()
+
+ament_package()
