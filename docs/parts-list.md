@@ -163,7 +163,7 @@ These aren't part of the build. Use them only if a bench test fails, or if you d
 - **Battery sensing:** a 33k/10k divider from the battery to GP28, which keeps the pin below 3.3 V.
 - **Grounds and capacitors:** one common ground for everything, and 220–470 µF capacitors across the motor and logic supply lines.
 - **Rocker switch:** cuts motor power only. The Pi and Pico stay up, so you can stop the motors without losing the robot's state. Mount it on the top deck, where you can reach it without reaching past the wheels.
-- **Bumper:** two microswitches on Pico GPIO pins, each wired with its normally-open contact to ground and the Pico's internal pull-up enabled. The firmware stops the motors whenever one is pressed, whatever the Pi is commanding.
+- **Bumper:** two microswitches on Pico GPIO pins, each wired with its normally-open contact to ground and the Pico's internal pull-up enabled. The firmware stops the motors whenever one is pressed, whatever the Pi is commanding, with one exception: while the bumper is the only thing wrong, it lets the Pi back the robot slowly away (both wheels backward, or one still, at up to 0.5 rev/s). Forward and turning on the spot stay refused until the bumper is released and a stop is commanded.
 - **Low-battery cutoff:** the Pico reads the battery through the divider on GP28.
   - At about 3.5 V per cell, it stops the motors.
   - At about 3.4 V per cell, it tells the Pi to shut down. This matters because the converter keeps the Pi running down to 8 V (about 2.7 V per cell), which damages a LiPo.

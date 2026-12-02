@@ -26,9 +26,11 @@ constexpr Target kTimedOut = {.is_open_loop_power = false,
                               .first = 0.0f,
                               .second = 0.0f,
                               .is_commanded = false};
+// Positive drives both motors forward.
+constexpr ForwardSigns kBothForward = {.first = 1.0f, .second = 1.0f};
 
 Drivetrain make_drivetrain() {
-  return Drivetrain(Wheel(kConfig, 0), Wheel(kConfig, 0));
+  return Drivetrain(Wheel(kConfig, 0), Wheel(kConfig, 0), kBothForward);
 }
 
 Readings readings(int32_t first_count, int32_t second_count,
@@ -50,7 +52,8 @@ TEST(Drivetrain, MeasuresSpeedFromCounts) {
 
 TEST(Drivetrain, MeasuresSpeedAcrossACountWrap) {
   constexpr int32_t kNearMax = std::numeric_limits<int32_t>::max() - 1;
-  Drivetrain drivetrain(Wheel(kConfig, kNearMax), Wheel(kConfig, 0));
+  Drivetrain drivetrain(Wheel(kConfig, kNearMax), Wheel(kConfig, 0),
+                        kBothForward);
   // max - 1 to min + 1 is 3 ticks forward.
   const PeriodReport report = drivetrain.run_period(
       kForward, readings(std::numeric_limits<int32_t>::min() + 1, 0), kPeriod);
@@ -195,7 +198,7 @@ class LoadedWheel {
 TEST(Drivetrain, LoadedWheelsAtLowBatteryNeverStall) {
   Wheel::Config config = kConfig;
   config.ticks_per_rev = LoadedWheel::kTicksPerRev;
-  Drivetrain drivetrain(Wheel(config, 0), Wheel(config, 0));
+  Drivetrain drivetrain(Wheel(config, 0), Wheel(config, 0), kBothForward);
   LoadedWheel first;
   LoadedWheel second;
   int32_t first_count = 0;
@@ -226,7 +229,7 @@ TEST(Drivetrain, LoadedWheelsAtLowBatteryNeverStall) {
 TEST(Drivetrain, TimedOutCommandRampsTheWheelsDown) {
   Wheel::Config config = kConfig;
   config.ticks_per_rev = LoadedWheel::kTicksPerRev;
-  Drivetrain drivetrain(Wheel(config, 0), Wheel(config, 0));
+  Drivetrain drivetrain(Wheel(config, 0), Wheel(config, 0), kBothForward);
   LoadedWheel first;
   LoadedWheel second;
   PeriodReport report{};
@@ -244,6 +247,115 @@ TEST(Drivetrain, TimedOutCommandRampsTheWheelsDown) {
   EXPECT_EQ(report.stop_reason, StopReason::kNone);
   EXPECT_NEAR(report.setpoint_rps, 0.95f, 1e-5);
   EXPECT_GT(report.first.power, 0.0f);
+}
+
+// --- Backing away from a pressed bumper, with the robot's motor mapping ---
+
+// As on the robot: the second motor turns backwards to drive forward.
+constexpr ForwardSigns kRobotSigns = {.first = 1.0f, .second = -1.0f};
+
+Drivetrain make_robot_drivetrain() {
+  return Drivetrain(Wheel(kConfig, 0), Wheel(kConfig, 0), kRobotSigns);
+}
+
+// The bumper held pressed for the given periods (under the 0.5 s stall check).
+PeriodReport run_pressed(Drivetrain& drivetrain, const Target& target,
+                         int periods) {
+  PeriodReport report{};
+  for (int i = 0; i < periods; ++i) {
+    report = drivetrain.run_period(target, readings(0, 0, true), kPeriod);
+  }
+  return report;
+}
+
+TEST(Drivetrain, BacksAwayWhileTheBumperIsPressed) {
+  Drivetrain drivetrain = make_robot_drivetrain();
+  const Target backward = {
+      .is_open_loop_power = false, .first = -0.4f, .second = 0.4f};
+  const PeriodReport report = run_pressed(drivetrain, backward, 10);
+  EXPECT_EQ(report.stop_reason, StopReason::kBumper);
+  EXPECT_LT(report.first.power, 0.0f);
+  EXPECT_GT(report.second.power, 0.0f);
+}
+
+TEST(Drivetrain, BacksAwayAlongACurve) {
+  Drivetrain drivetrain = make_robot_drivetrain();
+  const Target first_backward = {
+      .is_open_loop_power = false, .first = -0.4f, .second = 0.0f};
+  const PeriodReport report = run_pressed(drivetrain, first_backward, 10);
+  EXPECT_LT(report.first.power, 0.0f);
+}
+
+TEST(Drivetrain, BacksAwaySlowly) {
+  Drivetrain drivetrain = make_robot_drivetrain();
+  const Target fast_backward = {
+      .is_open_loop_power = false, .first = -2.0f, .second = 2.0f};
+  const PeriodReport report = run_pressed(drivetrain, fast_backward, 15);
+  EXPECT_NEAR(report.setpoint_rps, -0.5f, 1e-6);
+}
+
+TEST(Drivetrain, WontDriveForwardWhileTheBumperIsPressed) {
+  Drivetrain drivetrain = make_robot_drivetrain();
+  const Target forward = {
+      .is_open_loop_power = false, .first = 0.4f, .second = -0.4f};
+  const PeriodReport report = run_pressed(drivetrain, forward, 10);
+  EXPECT_NEAR(report.first.power, 0.0f, 1e-6);
+  EXPECT_NEAR(report.second.power, 0.0f, 1e-6);
+}
+
+TEST(Drivetrain, WontTurnOnTheSpotWhileTheBumperIsPressed) {
+  Drivetrain drivetrain = make_robot_drivetrain();
+  const Target turn = {
+      .is_open_loop_power = false, .first = -0.4f, .second = -0.4f};
+  const PeriodReport report = run_pressed(drivetrain, turn, 10);
+  EXPECT_NEAR(report.first.power, 0.0f, 1e-6);
+  EXPECT_NEAR(report.second.power, 0.0f, 1e-6);
+}
+
+TEST(Drivetrain, WontBackAwayOnALowBattery) {
+  Drivetrain drivetrain = make_robot_drivetrain();
+  const Target backward = {
+      .is_open_loop_power = false, .first = -0.4f, .second = 0.4f};
+  Readings pressed_on_low_battery = readings(0, 0, true);
+  pressed_on_low_battery.battery_volts = 9.0f;
+  PeriodReport report{};
+  for (int i = 0; i < 10; ++i) {
+    report = drivetrain.run_period(backward, pressed_on_low_battery, kPeriod);
+  }
+  EXPECT_NEAR(report.first.power, 0.0f, 1e-6);
+  EXPECT_NEAR(report.second.power, 0.0f, 1e-6);
+}
+
+TEST(Drivetrain, BackingIntoSomethingStopsAndStaysStopped) {
+  Drivetrain drivetrain = make_robot_drivetrain();
+  const Target backward = {
+      .is_open_loop_power = false, .first = -0.4f, .second = 0.4f};
+  float last_power = 1.0f;
+  for (int i = 0; i < 150; ++i) {  // wheels held: the counts never move
+    const PeriodReport report =
+        drivetrain.run_period(backward, readings(0, 0, true), kPeriod);
+    if (i >= 100) {
+      last_power = std::max(std::fabs(report.first.power),
+                            std::fabs(report.second.power));
+      ASSERT_NEAR(last_power, 0.0f, 1e-6) << "period " << i;
+    }
+  }
+}
+
+TEST(Drivetrain, ForwardNeedsAStopOnceTheBumperIsReleased) {
+  Drivetrain drivetrain = make_robot_drivetrain();
+  const Target backward = {
+      .is_open_loop_power = false, .first = -0.4f, .second = 0.4f};
+  const Target forward = {
+      .is_open_loop_power = false, .first = 0.4f, .second = -0.4f};
+  run_pressed(drivetrain, backward, 10);
+  // Released, still backing away: allowed until the Pi commands a stop.
+  EXPECT_LT(drivetrain.run_period(backward, readings(0, 0), kPeriod).first.power,
+            0.0f);
+  EXPECT_NEAR(drivetrain.run_period(forward, readings(0, 0), kPeriod).first.power,
+              0.0f, 1e-6);
+  EXPECT_EQ(drivetrain.run_period(kStop, readings(0, 0), kPeriod).stop_reason,
+            StopReason::kNone);
 }
 
 }  // namespace

@@ -47,7 +47,17 @@ StopReason SafetyMonitor::update(const SafetyInputs& inputs) {
   } else if (inputs.is_stop_commanded) {
     latched_reason_ = StopReason::kNone;
   }
+  // A stall clears once the wheels stop, so it blocks until the stop clears.
+  if (cause_besides_bumper() != StopReason::kNone) {
+    is_backing_away_blocked_ = true;
+  } else if (latched_reason_ == StopReason::kNone) {
+    is_backing_away_blocked_ = false;
+  }
   return latched_reason_;
+}
+
+bool SafetyMonitor::allows_backing_away() const {
+  return latched_reason_ == StopReason::kBumper && !is_backing_away_blocked_;
 }
 
 bool SafetyMonitor::should_pi_shut_down() const {
@@ -83,6 +93,10 @@ StopReason SafetyMonitor::active_cause(const SafetyInputs& inputs) const {
   if (inputs.is_bumper_pressed) {
     return StopReason::kBumper;
   }
+  return cause_besides_bumper();
+}
+
+StopReason SafetyMonitor::cause_besides_bumper() const {
   if (is_battery_low_) {
     return StopReason::kLowBattery;
   }

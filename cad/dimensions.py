@@ -131,15 +131,24 @@ MICROSWITCH_HOLE_DIAMETER = 2.3      # M2
 MICROSWITCH_ROLLER_HEIGHT = 11.0     # roller top above the body, at rest
 MICROSWITCH_HOLES_TO_ROLLER_SIDE = 6.8
 MICROSWITCH_TRAVEL_TO_CLICK = 3.0
+# Measured 2026-12-01: a small, low roller that can go all the way to the body.
+MICROSWITCH_ROLLER_DIAMETER = 2.3
+MICROSWITCH_ROLLER_CENTRE_HEIGHT = 2.2   # above the base, lying flat
+MICROSWITCH_FULL_TRAVEL = MICROSWITCH_ROLLER_HEIGHT - MICROSWITCH_ROLLER_DIAMETER
 
 # --- Screws on hand (motor kits), measured ---
 M3_SCREW_LENGTH = 6.15               # under the head; 7.8 overall
 M3_HEAD_CLEARANCE = 6.5              # counterbore diameter
 M3_NUT_ACROSS_FLATS = 5.8            # pocket, with clearance for a 5.5 nut
 M3_NUT_THICKNESS = 2.4
+M3_THREAD_DIAMETER = 2.9             # crests: what slides in a slot
 
 # --- Nylon standoffs (male-female: body + 6 mm thread), from the kit ---
 STANDOFF_LENGTHS = (6.0, 8.0, 10.0, 12.0, 15.0, 20.0)  # M2.5 and M3; they stack
+
+# --- Whole robot, weighed 2026-11-30, before the bumper ---
+ROBOT_MASS_G = 1240.0
+CASTER_LOAD_G = 250.0                # caster on the scale, wheels on books level with it
 
 # --- Printing ---
 PRINT_BED = 256.0                    # UW Bambu P1S/P2S

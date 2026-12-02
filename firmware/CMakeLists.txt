@@ -62,10 +62,38 @@ endfunction()
 read_robot_yaml(ticks_per_rev TICKS_PER_REV)
 read_robot_yaml(max_wheel_rps MAX_WHEEL_RPS)
 read_robot_yaml(max_wheel_accel_rps2 MAX_WHEEL_ACCEL_RPS2)
+
+# The motor mapping, as the bridge reads it: which way is forward for each
+# motor, so a pressed bumper only lets the Pi back the robot away.
+function(read_robot_yaml_word key out)
+  file(STRINGS ${ROBOT_YAML} line REGEX "^ *${key}:")
+  if(NOT line MATCHES ":[ ]*([a-z]+)")
+    message(FATAL_ERROR "No ${key} in ${ROBOT_YAML}")
+  endif()
+  set(${out} ${CMAKE_MATCH_1} PARENT_SCOPE)
+endfunction()
+read_robot_yaml_word(left_motor LEFT_MOTOR)
+read_robot_yaml_word(left_reversed LEFT_REVERSED)
+read_robot_yaml_word(right_reversed RIGHT_REVERSED)
+if(LEFT_MOTOR STREQUAL "first")
+  set(FIRST_MOTOR_REVERSED ${LEFT_REVERSED})
+  set(SECOND_MOTOR_REVERSED ${RIGHT_REVERSED})
+elseif(LEFT_MOTOR STREQUAL "second")
+  set(FIRST_MOTOR_REVERSED ${RIGHT_REVERSED})
+  set(SECOND_MOTOR_REVERSED ${LEFT_REVERSED})
+else()
+  message(FATAL_ERROR "left_motor in ${ROBOT_YAML} is first or second, not ${LEFT_MOTOR}")
+endif()
+if(NOT "${LEFT_REVERSED};${RIGHT_REVERSED}" MATCHES "^(true|false);(true|false)$")
+  message(FATAL_ERROR "left_reversed and right_reversed in ${ROBOT_YAML} are true or false")
+endif()
+
 target_compile_definitions(robot_firmware PRIVATE
   ROBOT_TICKS_PER_REV=${TICKS_PER_REV}
   ROBOT_MAX_WHEEL_RPS=${MAX_WHEEL_RPS}
-  ROBOT_MAX_WHEEL_ACCEL_RPS2=${MAX_WHEEL_ACCEL_RPS2})
+  ROBOT_MAX_WHEEL_ACCEL_RPS2=${MAX_WHEEL_ACCEL_RPS2}
+  ROBOT_FIRST_MOTOR_REVERSED=${FIRST_MOTOR_REVERSED}
+  ROBOT_SECOND_MOTOR_REVERSED=${SECOND_MOTOR_REVERSED})
 
 # The build the firmware announces: the git commit, as of the last CMake run,
 # "-dirty" with uncommitted changes. A commit or git add re-runs CMake.

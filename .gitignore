@@ -31,3 +31,5 @@ Thumbs.db
 cad/preview/*.step
 cad/model.py
 cad/perfboard.py
+cad/bumper.py
+cad/bumper_checks.py

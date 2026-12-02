@@ -58,9 +58,9 @@ Don't charge the packs until they're first needed. Do the first charge inside th
 1. In Windows, not WSL, open [Raspberry Pi Imager](https://www.raspberrypi.com/software/). Choose Raspberry Pi 5, then Other general-purpose OS → Ubuntu → **Ubuntu Server 24.04.x LTS (64-bit)**. Don't use 26.04, which ROS 2 Jazzy doesn't support. If Imager doesn't list 24.04, the image is on [cdimage.ubuntu.com](https://cdimage.ubuntu.com/releases/24.04/release/).
 2. In the customisation step, set the hostname (e.g. `robot-pi`), username, password, WiFi with country `CA`, and SSH with password login. Use home WiFi or a phone hotspot, because this setup probably won't handle eduroam's login. The laptop must be on the same network.
 3. With the Pi unplugged, fit the active cooler, plug its cable into `FAN`, and insert the card.
-4. Boot from the USB-C power supply and wait 3–5 minutes. Connect from Windows PowerShell:
+4. Boot from the USB-C power supply and wait 3–5 minutes. Find the Pi's address in the router's list of connected devices (`robot-pi`), then connect from Ubuntu (WSL), which can't resolve `robot-pi.local`:
    ```
-   ssh yourusername@robot-pi.local
+   ssh yourusername@<the Pi's address>
    ```
 5. Check the install. Expect Ubuntu 24.04.x and `aarch64`:
    ```bash

@@ -6,7 +6,7 @@ Set up and checked on 10 November 2026: Ubuntu 24.04.5 on the Pi, ROS 2 Jazzy on
 
 ## 1. ROS 2 Jazzy
 
-Over SSH (`ssh msevestre@robot-pi.local` from PowerShell), following the [official install](https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debs.html):
+Over SSH from Ubuntu (WSL) on the laptop, by the Pi's address on the home network: `ssh msevestre@10.0.0.226`. WSL can't resolve `robot-pi.local`. If the router gives the Pi a new address, its list of connected devices shows `robot-pi`'s. Then follow the [official install](https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debs.html):
 
 ```bash
 sudo apt install -y software-properties-common curl
@@ -152,12 +152,12 @@ To run the bridge by hand instead, `sudo systemctl stop pico-bridge` first: only
 
 ## 7. Reflashing the Pico from the Pi
 
-The Pico's BOOTSEL button is under the upper deck, but the firmware reboots into BOOTSEL when its serial port is set to 1200 baud. Build on the laptop with pico-sdk 2.3.1 (CMake stops on anything older), then copy the firmware over from the repo folder in WSL (use the Pi's address, `10.0.0.226`, if `robot-pi.local` doesn't resolve):
+The Pico's BOOTSEL button is under the upper deck, but the firmware reboots into BOOTSEL when its serial port is set to 1200 baud. Build on the laptop with pico-sdk 2.3.1 (CMake stops on anything older), then copy the firmware over from the repo folder in WSL:
 
 ```bash
 export PICO_SDK_PATH=~/pico/pico-sdk
 cmake -S firmware -B firmware/build && cmake --build firmware/build -j
-scp firmware/build/robot_firmware.uf2 msevestre@robot-pi.local:~
+scp firmware/build/robot_firmware.uf2 msevestre@10.0.0.226:~
 ```
 
 Flash only drive builds (`kMode = Mode::kDrive`) this way. A bench build starts its test once a serial viewer connects, and the bridge's open port counts as one. The test stops for good on any serial input, so the bridge's first command stops it, but run bench tests with the bridge off (`sudo systemctl disable --now pico-bridge`), the wheels lifted, and a serial viewer, where any key stops the test. PuTTY and `screen` send nothing on connect; minicom's modem init string would stop the test at once.
@@ -279,7 +279,7 @@ ros2 launch robot_description localization.launch.py
 
 ## 13. Driving to goals with Nav2
 
-Nav2 plans a path on the saved map and drives it. It's the yardstick for our own planner and follower (milestone 4): both drive the same goals and are compared on time and path length. `config/nav2.yaml` is Nav2's default config cut down to the servers `nav2.launch.py` starts, with lines marked `ours`: A* (NavFn) through the map's free space only, Regulated Pure Pursuit at 0.2 m/s, costmaps from `/scan` around the deck's 12 cm radius (raise `robot_radius` when the bumper goes on, and `ROBOT_RADIUS_M` in `robot_nav.launch.py`), a goal tolerance of 5 cm and 14°, and a velocity smoother inside `robot.yaml`'s wheel limits. The `rosdep install` line in section 2 installs it. It needs no map server, because localization publishes `/map`.
+Nav2 plans a path on the saved map and drives it. It's the yardstick for our own planner and follower (milestone 4): both drive the same goals and are compared on time and path length. `config/nav2.yaml` is Nav2's default config cut down to the servers `nav2.launch.py` starts, with lines marked `ours`: A* (NavFn) through the map's free space only, Regulated Pure Pursuit at 0.2 m/s, costmaps from `/scan` around the bumper's 12.7 cm radius (`robot_radius`, kept equal to `ROBOT_RADIUS_M` in `robot_nav.launch.py`), a goal tolerance of 5 cm and 14°, and a velocity smoother inside `robot.yaml`'s wheel limits. The `rosdep install` line in section 2 installs it. It needs no map server, because localization publishes `/map`.
 
 With localization running (section 12) and teleop closed (both publish `/cmd_vel`), in another terminal on the Pi:
 
@@ -287,7 +287,7 @@ With localization running (section 12) and teleop closed (both publish `/cmd_vel
 ros2 launch robot_description nav2.launch.py
 ```
 
-It logs `Managed nodes are active`. In RViz on the laptop (section 12's displays), click **2D Goal Pose** where the robot should go and drag the way it should face: it plans, drives there and turns to that heading. A **Path** display on `/plan` shows the plan. It sees only what the LiDAR sees, 15 cm up, so lower things and drops aren't on its costmaps, and there's no bumper yet: stay beside it. To stop it, send a goal where it stands, or Ctrl+C the launch; the bridge zeroes the wheels 1 s after the last `/cmd_vel`.
+It logs `Managed nodes are active`. In RViz on the laptop (section 12's displays), click **2D Goal Pose** where the robot should go and drag the way it should face: it plans, drives there and turns to that heading. A **Path** display on `/plan` shows the plan. It sees only what the LiDAR sees, 15 cm up, so lower things and drops aren't on its costmaps. The bumper stops it when it touches something low, but nothing stops it at a drop: stay beside it. To stop it, send a goal where it stands, or Ctrl+C the launch; the bridge zeroes the wheels 1 s after the last `/cmd_vel`.
 
 To drive a list of goals one after another and log each run, on the Pi:
 
@@ -299,7 +299,7 @@ python3 tools/goal_runs.py results/nav/goals-room.csv ~/<YYYY-MM-DD>-runNN-nav2.
 It writes to the Pi's home folder, not into the repo: a results file there would block the next `git pull` once the same file comes in from the laptop's commit. Copy it into the repo on the laptop:
 
 ```bash
-scp msevestre@robot-pi.local:~/<YYYY-MM-DD>-runNN-nav2.csv ~/robot_ws/src/autonomous-robot/results/nav/
+scp msevestre@10.0.0.226:~/<YYYY-MM-DD>-runNN-nav2.csv ~/robot_ws/src/autonomous-robot/results/nav/
 ```
 
 The goals CSV gives each goal's `x_m`, `y_m` and `yaw_deg` in the `map` frame; [goals-room.png](../results/nav/goals-room.png) shows the room's five, which end back on the start mark. A goal counts as reached once the robot stands still, neither moving nor turning, within 10 cm of it, and fails after 90 s, when it's stopped with a goal where the robot stands. Each row logs whether it was reached, the time, the path driven and the straight line, and how far from the goal's position and heading the robot stopped. Ctrl+C sends a goal where the robot stands, which stops it.
@@ -312,7 +312,7 @@ The goals CSV gives each goal's `x_m`, `y_m` and `yaw_deg` in the `map` frame; [
 
 Milestone 4's own stack is in `robot_nav`, started by `robot_nav.launch.py`:
 
-- **Planner** ([cost_grid.hpp](../ros/robot_nav/include/robot_nav/cost_grid.hpp), [a_star.hpp](../ros/robot_nav/include/robot_nav/a_star.hpp)): grows the map's walls by the robot's 12 cm radius, as Nav2's costmaps do, and unmapped space too, which Nav2 only refuses to cross; makes cells within 35 cm of them dearer so paths keep to open space; and plans with A* from the robot's map pose to each `/goal_pose`, publishing the path on `/plan`.
+- **Planner** ([cost_grid.hpp](../ros/robot_nav/include/robot_nav/cost_grid.hpp), [a_star.hpp](../ros/robot_nav/include/robot_nav/a_star.hpp)): grows the map's walls by the robot's 12.7 cm radius (the bumper's), as Nav2's costmaps do, and unmapped space too, which Nav2 only refuses to cross; makes cells within 35 cm of them dearer so paths keep to open space; and plans with A* from the robot's map pose to each `/goal_pose`, publishing the path on `/plan`.
 - **Follower** ([path_follower.hpp](../ros/robot_nav/include/robot_nav/path_follower.hpp)): pure pursuit with `nav2.yaml`'s Regulated Pure Pursuit settings. It turns on the spot while the path is more than 45° off, then steers toward the path 0.4 m ahead at 0.2 m/s, slower on turns tighter than 0.5 m and over the last 0.4 m (down to 0.05 m/s). Within 5 cm of the goal it turns on the spot toward the goal's heading until it's within 14.3°, and the ramp stops the turn. Speeds ramp at 0.5 m/s² and 2 rad/s², inside `robot.yaml`'s wheel limits.
 - **Stops** ([scan_stop.hpp](../ros/robot_nav/include/robot_nav/scan_stop.hpp)): the stack knows only the saved map, so the follower waits while the LiDAR sees anything in the deck's path within the distance it needs to stop, counting the scan's age, and while the robot's map pose or the scan is over 0.5 s old. It has section 13's blind spots. While it waits it keeps sending zero. While the Pico has the motors stopped (a stall, say), it drops any path. Once done, at the goal or on an empty or dropped path, it sends a last zero, which also clears a Pico stop, then goes quiet so teleop can drive. Ctrl+C on the launch, or closing its terminal, sends zero before it exits.
 
@@ -322,6 +322,6 @@ Don't run it alongside `nav2.launch.py`: both answer `/goal_pose` and drive. Wit
 ros2 launch robot_description robot_nav.launch.py
 ```
 
-Send goals from RViz's **2D Goal Pose** or with `goal_runs.py`, as in section 13, into `~/<YYYY-MM-DD>-runNN-ours.csv` on the Pi. A goal within 22 cm of a wall or of unmapped space is refused with a warning, and the robot stops: any nearer and the LiDAR stop could hold the robot short of it.
+Send goals from RViz's **2D Goal Pose** or with `goal_runs.py`, as in section 13, into `~/<YYYY-MM-DD>-runNN-ours.csv` on the Pi. A goal within 23 cm of a wall or of unmapped space is refused with a warning, and the robot stops: any nearer and the LiDAR stop could hold the robot short of it.
 
 **Check:** started on the mark, all five room goals are reached: the robot arrives within 5 cm of each, then turns to within 14.3° (0.25 rad) of its heading. In the loopback simulator on the laptop, on the room's map, it reached all five in 119 s over 17.8 m, against Nav2's 115 s over 17.9 m there, and ended within 1.7° of each goal's heading (Nav2: up to 12°). Measured on 30 November 2026, back to back with Nav2 in the cleared room: all five reached in 122.9 s over 18.42 m, against Nav2's 122.0 s over 18.46 m, and once still it stood within 6.7 cm and 4.8° of each goal (Nav2: 4.4 cm and 14.1°); at goal 3 it had arrived within 5 cm, and its map pose moved to 6.7 cm while it turned to the heading. It stopped for a person stepping in front and carried on once they stepped aside ([results](../results/README.md#navigation-nav), [milestone 4](milestone-4.md)).

@@ -48,6 +48,10 @@ constexpr uint32_t kFirmwareLineIntervalMs = 1000;
 constexpr float kTicksPerRev = ROBOT_TICKS_PER_REV;
 constexpr float kMaxWheelRps = ROBOT_MAX_WHEEL_RPS;
 constexpr float kMaxWheelAccelRps2 = ROBOT_MAX_WHEEL_ACCEL_RPS2;
+// From robot.yaml's motor mapping too: which way is forward for each motor.
+constexpr ForwardSigns kForwardSigns = {
+    .first = ROBOT_FIRST_MOTOR_REVERSED ? -1.0f : 1.0f,
+    .second = ROBOT_SECOND_MOTOR_REVERSED ? -1.0f : 1.0f};
 
 constexpr Wheel::Config wheel_config(const MotorGains& gains) {
   return {.ticks_per_rev = kTicksPerRev,
@@ -203,7 +207,8 @@ int main() {
   watchdog_enable(kWatchdogTimeoutMs, true);
 
   Drivetrain drivetrain(Wheel(kFirstWheelConfig, first_encoder.count()),
-                        Wheel(kSecondWheelConfig, second_encoder.count()));
+                        Wheel(kSecondWheelConfig, second_encoder.count()),
+                        kForwardSigns);
   DriveCommandReader command_reader(kMaxWheelRps);
   LatestCommand latest_command(kCommandTimeoutMs);
   bool has_serial_connected = false;

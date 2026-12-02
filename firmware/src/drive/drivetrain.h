@@ -35,18 +35,32 @@ struct PeriodReport {
   bool should_pi_shut_down;
 };
 
+// Which way each motor turns to drive the robot forward: 1 or -1.
+struct ForwardSigns {
+  float first;
+  float second;
+};
+
 // Both wheels behind the safety stops; main.cpp does the hardware I/O.
 class Drivetrain {
  public:
-  Drivetrain(const Wheel& first, const Wheel& second)
-      : first_(first), second_(second) {}
+  Drivetrain(const Wheel& first, const Wheel& second,
+             const ForwardSigns& forward)
+      : first_(first), second_(second), forward_(forward) {}
 
   // Measure, check the safety stops, then decide each wheel's power.
   PeriodReport run_period(const Target& target, const Readings& readings,
                           float period_seconds);
 
  private:
+  // Both wheels backward, or one still: away from what the bumper touches.
+  bool is_backing_away(const Target& target) const;
+
+  // Ramps both wheels; returns the first wheel's setpoint.
+  float follow(const Target& target, float period_seconds);
+
   Wheel first_;
   Wheel second_;
+  ForwardSigns forward_;
   SafetyMonitor safety_;
 };

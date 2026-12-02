@@ -7,8 +7,8 @@ tools/goal_runs.py."""
 from launch import LaunchDescription
 from launch_ros.actions import Node
 
-# As nav2.yaml's costmaps: the deck, and the clearance kept from walls.
-ROBOT_RADIUS_M = 0.12
+# As nav2.yaml's costmaps: the bumper's outer radius, and the clearance kept from walls.
+ROBOT_RADIUS_M = 0.127
 INFLATION_RADIUS_M = 0.35
 
 

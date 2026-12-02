@@ -181,7 +181,7 @@ Four of the five differences are well inside their ±22 mm. The fifth, the box's
 
 Goal runs from `tools/goal_runs.py` ([pi-setup section 13](../docs/pi-setup.md#13-driving-to-goals-with-nav2)): on a saved map, the robot drives the goals in a `goals-<map>.csv` one after another, and each run logs whether it was reached, its time, the path driven (from the map pose, `map → base_link`) against the straight line from where it started, and how far from the goal's position and heading it stopped. Nav2 and our own planner and follower drive the same goals, so their CSVs compare directly.
 
-- [goals-room.csv](nav/goals-room.csv) ([picture](nav/goals-room.png)): five goals spread over the room mapped on 29 November 2026 (`~/maps/room`), ending back on the start mark.
+- [goals-room.csv](nav/goals-room.csv) ([picture](nav/goals-room.png)): five goals spread over the room mapped on 29 November 2026 (`~/maps/room`), ending back on the start mark. On 1 December 2026 goal 2 moved from (−0.60, −2.46, −142°), down the corridor past a ledge the robot isn't built to cross, to (0.70, 1.00, 90°) in the pocket above the start; runs 01–03 used the old goal 2.
 
 | Run | What | Reached | Time | Path / straight lines | Stopped from the goals |
 | --- | --- | --- | --- | --- | --- |

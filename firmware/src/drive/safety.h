@@ -38,6 +38,9 @@ class SafetyMonitor {
   // Latches a stop until its cause is gone and a stop is commanded.
   StopReason update(const SafetyInputs& inputs);
 
+  // A bumper stop with nothing else wrong: the Pi may back the robot off.
+  bool allows_backing_away() const;
+
   bool should_pi_shut_down() const;
   float filtered_battery_volts() const { return filtered_battery_volts_; }
 
@@ -46,8 +49,11 @@ class SafetyMonitor {
   void update_low_battery();
   bool is_critically_low() const;
   StopReason active_cause(const SafetyInputs& inputs) const;
+  StopReason cause_besides_bumper() const;
 
   StopReason latched_reason_ = StopReason::kNone;
+  // Any other cause during the stop, e.g. a stall backing into something.
+  bool is_backing_away_blocked_ = false;
   bool has_battery_reading_ = false;
   float filtered_battery_volts_ = 0.0f;
   bool is_battery_low_ = false;

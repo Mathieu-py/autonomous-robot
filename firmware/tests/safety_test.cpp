@@ -147,4 +147,57 @@ TEST(SafetyMonitor, WheelThatRecoversResetsTheStallTimer) {
   EXPECT_EQ(run_for(safety, stalled, 0.4f), StopReason::kNone);
 }
 
+TEST(SafetyMonitor, BumperStopAllowsBackingAwayUntilAStopIsCommanded) {
+  SafetyMonitor safety;
+  SafetyInputs inputs = running_normally();
+  inputs.is_bumper_pressed = true;
+  safety.update(inputs);
+  EXPECT_TRUE(safety.allows_backing_away());
+
+  inputs.is_bumper_pressed = false;
+  safety.update(inputs);
+  EXPECT_TRUE(safety.allows_backing_away());
+
+  inputs.is_stop_commanded = true;
+  safety.update(inputs);
+  EXPECT_FALSE(safety.allows_backing_away());
+}
+
+TEST(SafetyMonitor, NoBackingAwayWithoutABumperStop) {
+  SafetyMonitor safety;
+  safety.update(running_normally());
+  EXPECT_FALSE(safety.allows_backing_away());
+}
+
+TEST(SafetyMonitor, StallWhilePressedBlocksBackingAwayUntilTheStopClears) {
+  SafetyMonitor safety;
+  SafetyInputs inputs = running_normally();
+  inputs.is_bumper_pressed = true;
+  inputs.is_first_stalling = true;
+  EXPECT_EQ(run_for(safety, inputs, 0.5f), StopReason::kBumper);
+  EXPECT_FALSE(safety.allows_backing_away());
+
+  // Stopped, the wheel no longer stalls: still blocked, so no push and stop.
+  inputs.is_first_stalling = false;
+  safety.update(inputs);
+  EXPECT_FALSE(safety.allows_backing_away());
+
+  inputs.is_bumper_pressed = false;
+  inputs.is_stop_commanded = true;
+  safety.update(inputs);
+  inputs.is_bumper_pressed = true;
+  inputs.is_stop_commanded = false;
+  safety.update(inputs);
+  EXPECT_TRUE(safety.allows_backing_away());
+}
+
+TEST(SafetyMonitor, LowBatteryWhilePressedBlocksBackingAway) {
+  SafetyMonitor safety;
+  SafetyInputs inputs = running_normally();
+  inputs.is_bumper_pressed = true;
+  inputs.battery_volts = 9.0f;
+  EXPECT_EQ(safety.update(inputs), StopReason::kBumper);
+  EXPECT_FALSE(safety.allows_backing_away());
+}
+
 }  // namespace

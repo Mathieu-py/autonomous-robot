@@ -4,8 +4,8 @@ Origin at the deck centre on the wheel axis, z = 0 on the floor, +x forward,
 +y left. Parts are (centre x, centre y, size x, size y). Heavy parts sit
 behind the axle so braking can't tip it forward.
 
-The parts are built by a local cad/model.py (cadquery); the committed STLs are
-the record. The URDF copies the deck, caster, IMU and LiDAR positions, in
+The parts are built by a local cad/model.py and cad/bumper.py (cadquery); the
+committed STLs are the record. The URDF copies the deck, caster, IMU and LiDAR positions, in
 metres: change both.
 """
 from dimensions import (BATTERY_LENGTH, BATTERY_WIDTH, CASTER_FLANGE_LENGTH,
@@ -85,10 +85,50 @@ MICROSWITCH_HOLE_X = (MICROSWITCH_X + MICROSWITCH_WIDTH / 2
 MICROSWITCH_Y = (35.0, -35.0)
 MICROSWITCH_SLOT_LENGTH = 4.0
 MICROSWITCH_NUT_CHANNEL = (4.3, 1.2)  # width, depth under the deck
+# As built, measured 2026-12-01, switches at the front of their slots: each
+# roller's centre 8.0 behind the deck edge, the two 52 apart.
+MICROSWITCH_ROLLER_Y = 26.0
+MICROSWITCH_ROLLER_FRONT_X = 110.3   # free
 # The bumper hangs from two M3 pins that slide back in these slots.
 BUMPER_GUIDE_SLOTS = [(97.0, y) for y in (55.0, -55.0)]
-BUMPER_GUIDE_SLOT_LENGTH = 8.0
-BUMPER_MAX_MASS_G = 20.0             # it sits furthest forward
+BUMPER_GUIDE_SLOT_LENGTH = 8.0       # pin travel
+BUMPER_GUIDE_SLOT_WIDTH = 3.4
+
+# The bumper (cad/bumper.py builds it): a PETG skirt concentric with the deck,
+# pads on the rollers, ribs that land on the rim before the switches bottom out,
+# and leaf springs on the front pillars. Left half; the right mirrors it.
+BUMPER_PRELOAD = 1.0                 # rollers pushed in at rest
+BUMPER_STOP_TRAVEL = 4.0             # straight push until the ribs land: 2.0 past the click
+BUMPER_SKIRT_RADII = (125.0, 126.6)  # 5.0 off the rim, so the ribs land first
+BUMPER_HALF_SPAN_DEG = 75.0          # covers the deck's full width driving straight
+BUMPER_Z = (10.0, 31.0)
+BUMPER_PLATE_THICKNESS = 1.6         # top band, pad plates and ears
+BUMPER_BAND_INNER_RADIUS = 119.0
+# Below z 24.6 nothing reaches past R 119.5, clear of the rim's top corner.
+BUMPER_RAISED_UNDERSIDE = (24.6, 119.5)
+BUMPER_PAD_Y = (20.0, 46.0)          # well past the roller, for twist and play
+BUMPER_PAD_WALL = 2.0
+BUMPER_WEB = 1.6
+BUMPER_RIB_HALF_DEG = 2.0            # centred on the line from the roller to the far pin
+BUMPER_RIB_BOTTOM_Z = 20.5
+BUMPER_BOSS_DIAMETERS = (10.0, 9.0, 3.3)  # boss, its foot on the deck, hole
+BUMPER_EAR_HALF_WIDTH = 5.0
+BUMPER_NUT_POCKET_Z = (27.4, 29.6)   # hex for the first nut, on 0.2 mm layers
+BUMPER_JAM_NUT_BORE = 7.0            # above the hex: the second nut turns in it
+BUMPER_SKIN = 0.2                    # one layer under the hex, drilled out
+BUMPER_SKID_DEG = (60.0, 1.5)        # centre, half-width
+BUMPER_SKID_FOOT_RADII = (115.5, 119.5)
+BUMPER_SPRING_X = 73.5               # the leaf's back face
+BUMPER_SPRING_THICKNESS = 1.0
+BUMPER_SPRING_Z = (26.0, 31.0)
+BUMPER_SPRING_TIP_Y = 66.5
+BUMPER_SPRING_ROOT_Y = 99.0          # where the band's slot round the leaf ends
+BUMPER_SPRING_SLOT_GAP = 0.9
+BUMPER_SPRING_ROOT_GUSSET = 2.0
+BUMPER_NUB = (70.0, 1.4, 70.75)      # y, radius, tip x: 2.0 into a 5.5 standoff's flat
+BUMPER_WASHER = (9.0, 1.2)           # printed: outer diameter, thickness
+BUMPER_WASHER_GAP = 0.3              # under the deck: the screw backed off half a turn
+BUMPER_MASS_G = 22.2                 # printed; the robot tips forward only above ~2.9 m/s²
 
 # --- On the upper deck ---
 IMU = (0.0, 0.0, IMU_LENGTH, IMU_WIDTH)                 # above the wheel axis
