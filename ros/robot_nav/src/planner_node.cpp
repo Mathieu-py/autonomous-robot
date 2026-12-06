@@ -17,7 +17,7 @@
 #include "rclcpp/rclcpp.hpp"
 #include "robot_nav/a_star.hpp"
 #include "robot_nav/cost_grid.hpp"
-#include "robot_nav/scan_stop.hpp"
+#include "robot_nav/local_planner.hpp"
 #include "tf2_ros/buffer.h"
 #include "tf2_ros/transform_listener.h"
 
@@ -46,8 +46,8 @@ class PlannerNode : public rclcpp::Node {
   void on_map(const nav_msgs::msg::OccupancyGrid& map) {
     map_frame_ = map.header.frame_id;
     map_info_ = map.info;
-    grid_.emplace(map.data, map.info.width, map.info.height,
-                  map.info.resolution, robot_radius_m_, inflation_radius_m_);
+    grid_.emplace(map.data, map.info.width, map.info.height, map.info.resolution,
+                  clearance_m(), inflation_radius_m_);
   }
 
   void on_goal(const geometry_msgs::msg::PoseStamped& goal) {
@@ -82,11 +82,11 @@ class PlannerNode : public rclcpp::Node {
       RCLCPP_WARN(get_logger(), "The robot or the goal is off the map");
       return {};
     }
-    if (!is_clear_to_drive_up_to(goal_cell)) {
+    if (!grid_->is_passable(goal_cell)) {
       RCLCPP_WARN(get_logger(),
                   "The goal is within %.2f m of a wall or unmapped space: "
                   "too near to drive up to",
-                  goal_clearance_m());
+                  clearance_m());
       return {};
     }
     // Not the start: teleop or drift can leave the robot nearer a wall.
@@ -97,15 +97,12 @@ class PlannerNode : public rclcpp::Node {
     return cells;
   }
 
-  // Nearer a wall, the follower's LiDAR stop could hold the robot short of it.
-  bool is_clear_to_drive_up_to(Cell goal) const {
-    return grid_->wall_distance_m(goal) >= goal_clearance_m();
-  }
-
-  // The cell covers where in their cells the wall and the goal lie. Must stay
+  // What paths and goals keep clear of wall and unmapped cells' centres: the
+  // robot's radius and the follower's margin, so it drives every path it's
+  // given, and half a cell, for where in its cell the wall lies. Must stay
   // within the inflation radius, past which wall_distance_m is infinite.
-  double goal_clearance_m() const {
-    return robot_radius_m_ + kStopMarginM + map_info_.resolution;
+  double clearance_m() const {
+    return robot_radius_m_ + LocalPlanner::kMarginM + map_info_.resolution / 2.0;
   }
 
   // Logs when there's no map -> base_link transform yet.

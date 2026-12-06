@@ -181,3 +181,85 @@ TEST(PathFollower, TurnsAroundThenReachesTheGoalOfAPathBehindIt) {
   EXPECT_LT(std::hypot(end.x_m - 1.0, end.y_m), PathFollower::kGoalToleranceM);
   EXPECT_LT(heading_error_rad(end, 0.0), PathFollower::kGoalYawToleranceRad);
 }
+
+TEST(PathFollower, IsDrivingUntilItReachesTheGoal) {
+  PathFollower follower;
+  follower.follow(straight_path(1.0, kPi / 2));
+  follower.velocity_from({0.0, 0.0, 0.0});
+  EXPECT_TRUE(follower.is_driving());
+  follower.velocity_from({0.97, 0.0, 0.0});
+  EXPECT_FALSE(follower.is_driving());  // turning to the goal's heading
+}
+
+TEST(PathFollower, ApproachSpeedSlowsNearTheGoal) {
+  PathFollower follower;
+  follower.follow(straight_path(1.0));
+  EXPECT_DOUBLE_EQ(follower.approach_speed_mps({0.0, 0.0, 0.0}),
+                   PathFollower::kCruiseSpeedMps);
+  EXPECT_DOUBLE_EQ(follower.approach_speed_mps({0.8, 0.0, 0.0}), 0.1);
+}
+
+TEST(PathFollower, TargetsThePathPastWhatBlocksIt) {
+  PathFollower follower;
+  follower.follow(straight_path(2.0));
+  follower.velocity_from({0.0, 0.0, 0.0});
+  const auto blocked = [](const Pose2d& p) { return p.x_m > 0.3 && p.x_m < 0.9; };
+  EXPECT_NEAR(follower.target_beyond({0.0, 0.0, 0.0}, 0.4, 1.0, blocked).x_m, 0.9, 1e-9);
+  const auto clear = [](const Pose2d&) { return false; };
+  EXPECT_NEAR(follower.target_beyond({0.0, 0.0, 0.0}, 0.4, 1.0, clear).x_m, 0.4, 1e-9);
+}
+
+TEST(PathFollower, TargetsThePathPastWhatBlocksItFromOffThePath) {
+  // Going round, 0.6 m off the path: its nearest point is a lookahead away,
+  // but before what blocks it.
+  PathFollower follower;
+  follower.follow(straight_path(2.0));
+  follower.velocity_from({0.5, 0.6, 0.0});
+  const auto blocked = [](const Pose2d& p) { return p.x_m > 0.6 && p.x_m < 0.9; };
+  EXPECT_NEAR(follower.target_beyond({0.5, 0.6, 0.0}, 0.4, 1.0, blocked).x_m, 0.9, 1e-9);
+}
+
+TEST(PathFollower, TargetsTheGoalWhenAllIsBlocked) {
+  PathFollower follower;
+  follower.follow(straight_path(2.0));
+  follower.velocity_from({0.0, 0.0, 0.0});
+  const auto all = [](const Pose2d&) { return true; };
+  EXPECT_NEAR(follower.target_beyond({0.0, 0.0, 0.0}, 0.4, 1.0, all).x_m, 2.0, 1e-9);
+}
+
+TEST(PathFollower, SeesABlockOnlyWithinTheDistanceAhead) {
+  PathFollower follower;
+  follower.follow(straight_path(2.0));
+  follower.velocity_from({0.0, 0.0, 0.0});
+  const auto far_block = [](const Pose2d& p) { return p.x_m > 1.5; };
+  EXPECT_FALSE(follower.is_blocked_within({0.0, 0.0, 0.0}, 1.0, far_block));
+  EXPECT_TRUE(follower.is_blocked_within({0.0, 0.0, 0.0}, 1.6, far_block));
+}
+
+TEST(PathFollower, SeesABlockOnTheWayToATargetOffThePath) {
+  // Something between the robot, beside its path, and the target on it.
+  const auto wall = [](const Pose2d& p) { return p.y_m > -0.15 && p.y_m < -0.05; };
+  EXPECT_TRUE(PathFollower::is_blocked_toward({0.0, -0.3, 0.0}, {0.4, 0.0, 0.0}, wall));
+  EXPECT_FALSE(PathFollower::is_blocked_toward({0.0, 0.0, 0.0}, {0.4, 0.0, 0.0}, wall));
+}
+
+TEST(PathFollower, ComesFurtherAlongThePathOnlyByPassingItsPoints) {
+  PathFollower follower;
+  follower.follow(straight_path(2.0));
+  follower.velocity_from({0.0, 0.0, 0.0});
+  const size_t start = follower.closest_index();
+  follower.velocity_from({0.0, 0.5, 0.0});  // off to the side
+  EXPECT_EQ(follower.closest_index(), start);
+  follower.velocity_from({0.6, 0.3, 0.0});
+  EXPECT_GT(follower.closest_index(), start);
+}
+
+TEST(PathFollower, GivesItsPointsFromTheClosestToTheDistanceAhead) {
+  PathFollower follower;
+  follower.follow(straight_path(2.0));
+  follower.velocity_from({0.5, 0.0, 0.0});
+  const auto points = follower.points_within({0.5, 0.0, 0.0}, 0.42);
+  ASSERT_FALSE(points.empty());
+  EXPECT_NEAR(points.front().x_m, 0.5, 1e-9);
+  EXPECT_NEAR(points.back().x_m, 0.9, 1e-9);
+}

@@ -69,12 +69,22 @@ class AStar {
   static constexpr std::array<Cell, 8> kSteps{
       {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}}};
 
-  // Onto a passable cell, and diagonally only past two passable ones.
+  // Onto a passable cell, and diagonally only past two passable ones; or,
+  // from a cell too near a wall, where teleop or drift left the robot, onto
+  // one further from it, never past a wall's corner. Climbing only outward,
+  // a path can't use that to go back in.
   bool can_step(Cell from, Cell to) const {
     const bool is_straight = from.col == to.col || from.row == to.row;
+    if (grid_.contains(to) && !grid_.is_passable(from)) {
+      return grid_.wall_distance_m(to) > grid_.wall_distance_m(from) &&
+             (is_straight || (!is_wall({to.col, from.row}) &&
+                              !is_wall({from.col, to.row})));
+    }
     return is_open(to) && (is_straight || (is_open({to.col, from.row}) &&
                                            is_open({from.col, to.row})));
   }
+
+  bool is_wall(Cell cell) const { return grid_.wall_distance_m(cell) == 0.0; }
 
   bool is_open(Cell cell) const {
     return grid_.contains(cell) && grid_.is_passable(cell);

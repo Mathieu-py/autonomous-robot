@@ -1,6 +1,12 @@
 cmake_minimum_required(VERSION 3.16)
 project(robot_nav)
 
+# Optimised unless a build type is given: the Pi runs these, several times
+# slower without it.
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+
 set(CMAKE_CXX_STANDARD 20)
 add_compile_options(-Wall -Wextra -Wpedantic)
 include_directories(include)
@@ -31,14 +37,25 @@ target_link_libraries(follower_node PRIVATE
   ${sensor_msgs_TARGETS}
   ${std_msgs_TARGETS})
 
-install(TARGETS planner_node follower_node DESTINATION lib/${PROJECT_NAME})
+add_executable(safety_stop_node src/safety_stop_node.cpp)
+target_link_libraries(safety_stop_node PRIVATE
+  rclcpp::rclcpp
+  tf2_ros::tf2_ros
+  ${builtin_interfaces_TARGETS}
+  ${geometry_msgs_TARGETS}
+  ${sensor_msgs_TARGETS})
+
+install(TARGETS planner_node follower_node safety_stop_node
+  DESTINATION lib/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(cost_grid_test test/cost_grid_test.cpp)
   ament_add_gtest(a_star_test test/a_star_test.cpp)
   ament_add_gtest(path_follower_test test/path_follower_test.cpp)
-  ament_add_gtest(scan_stop_test test/scan_stop_test.cpp)
+  ament_add_gtest(local_planner_test test/local_planner_test.cpp)
+  ament_add_gtest(safety_stop_test test/safety_stop_test.cpp)
+  ament_add_gtest(bumper_recovery_test test/bumper_recovery_test.cpp)
   ament_add_gtest(velocity_ramp_test test/velocity_ramp_test.cpp)
 endif()
 

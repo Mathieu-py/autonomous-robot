@@ -18,6 +18,9 @@ class VelocityRamp {
   static constexpr double kAccelMps2 = 0.5;
   static constexpr double kTurnAccelRadps2 = 2.0;
 
+  VelocityRamp() = default;
+  explicit VelocityRamp(const Velocity& start) : current_(start) {}
+
   Velocity step_toward(Velocity target, double period_s) {
     current_.speed_mps = moved_toward(current_.speed_mps, target.speed_mps,
                                       kAccelMps2 * period_s);

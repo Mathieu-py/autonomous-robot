@@ -95,6 +95,26 @@ TEST(AStar, DrivesOutFromWithinTheRobotsRadiusOfAWall) {
   EXPECT_TRUE(is_drivable(grid, Path(path.begin() + 1, path.end())));
 }
 
+TEST(AStar, ClimbsOutFromDeepWithinTheRobotsRadiusOfAWall) {
+  Drawing rows = open_drawing(30, 15);
+  for (int col = 0; col < 30; ++col) {
+    draw(rows, {col, 0}, '#');
+  }
+  const CostGrid grid = grid_from(rows);
+  ASSERT_FALSE(grid.is_passable({5, 1}));  // 0.05 m from the wall
+  ASSERT_FALSE(grid.is_passable({5, 2}));  // and its neighbour too
+  const Path path = AStar(grid).plan({5, 1}, {25, 10});
+  ASSERT_FALSE(path.empty());
+  EXPECT_EQ(path.front(), (Cell{5, 1}));
+  // Out through ever further cells, then only passable ones.
+  size_t i = 1;
+  while (!grid.is_passable(path[i])) {
+    EXPECT_GT(grid.wall_distance_m(path[i]), grid.wall_distance_m(path[i - 1]));
+    ++i;
+  }
+  EXPECT_TRUE(is_drivable(grid, Path(path.begin() + i, path.end())));
+}
+
 TEST(AStar, RefusesAGapNarrowerThanTheRobot) {
   const CostGrid grid = grid_from(wall_with_gap(4));  // 0.20 m
   EXPECT_TRUE(AStar(grid).plan({3, 10}, {17, 10}).empty());

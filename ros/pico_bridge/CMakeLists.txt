@@ -1,6 +1,12 @@
 cmake_minimum_required(VERSION 3.16)
 project(pico_bridge)
 
+# Optimised unless a build type is given: the Pi runs these, several times
+# slower without it.
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+
 set(CMAKE_CXX_STANDARD 20)
 add_compile_options(-Wall -Wextra -Wpedantic)
 include_directories(include)

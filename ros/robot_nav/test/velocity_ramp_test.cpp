@@ -33,3 +33,8 @@ TEST(VelocityRamp, SlowsDownAtTheSameLimits) {
   EXPECT_DOUBLE_EQ(slowing.speed_mps, 0.175);
   EXPECT_DOUBLE_EQ(slowing.turn_radps, 0.9);
 }
+
+TEST(VelocityRamp, StartsFromAGivenVelocity) {
+  VelocityRamp ramp({0.2, 0.0});
+  EXPECT_DOUBLE_EQ(ramp.step_toward({}, kPeriodS).speed_mps, 0.175);
+}

@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <numbers>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -42,6 +43,71 @@ class PathFollower {
   }
 
   bool is_stopped() const { return phase_ == Phase::kStopped; }
+
+  // Not yet at the goal, where it turns to the goal's heading on the spot.
+  bool is_driving() const { return phase_ == Phase::kDriving; }
+
+  // How far along the path the robot has come, as velocity_from last found
+  // it: the closest path point's index, which never goes back.
+  size_t closest_index() const { return closest_index_; }
+
+  // velocity_from's slow-down near the goal: the local planner's top speed.
+  double approach_speed_mps(const Pose2d& robot) const {
+    return regulated_speed_mps(0.0, distance_m(robot, path_.back()));
+  }
+
+  // From the closest point on, as velocity_from last found it, the path's
+  // points up to the first further than distance_m_ahead.
+  std::span<const Pose2d> points_within(const Pose2d& robot, double distance_m_ahead) const {
+    size_t end = closest_index_;
+    while (end < path_.size() && distance_m(robot, path_[end]) <= distance_m_ahead) {
+      ++end;
+    }
+    return std::span(path_).subspan(closest_index_, end - closest_index_);
+  }
+
+  // Whether is_blocked rejects one of points_within.
+  template <typename IsBlocked>
+  bool is_blocked_within(const Pose2d& robot, double distance_m_ahead,
+                         IsBlocked is_blocked) const {
+    return std::ranges::any_of(points_within(robot, distance_m_ahead), is_blocked);
+  }
+
+  // From the closest point on, as velocity_from last found it, and past the
+  // first of points_within(blocked_ahead_m) that is_blocked rejects, if any:
+  // the first at least min_distance_m away that it lets through, else the
+  // goal. Off the path going round something, the nearest points can be
+  // that far away, but lead back to it.
+  template <typename IsBlocked>
+  const Pose2d& target_beyond(const Pose2d& robot, double min_distance_m,
+                              double blocked_ahead_m, IsBlocked is_blocked) const {
+    const auto near = points_within(robot, blocked_ahead_m);
+    const auto blocked = std::ranges::find_if(near, is_blocked);
+    const size_t from = closest_index_ + (blocked == near.end() ? 0 : blocked - near.begin());
+    for (size_t i = from; i < path_.size(); ++i) {
+      if (distance_m(robot, path_[i]) >= min_distance_m && !is_blocked(path_[i])) {
+        return path_[i];
+      }
+    }
+    return path_.back();
+  }
+
+  // Whether is_blocked rejects a point every 2 cm on the straight line from
+  // the robot to target, about where pure pursuit steers: hidden behind
+  // something, the path beyond it can look clear.
+  template <typename IsBlocked>
+  static bool is_blocked_toward(const Pose2d& robot, const Pose2d& target,
+                                IsBlocked is_blocked) {
+    const int steps = std::max(1, static_cast<int>(std::ceil(distance_m(robot, target) / 0.02)));
+    for (int i = 1; i <= steps; ++i) {
+      const double t = static_cast<double>(i) / steps;
+      if (is_blocked(Pose2d{robot.x_m + t * (target.x_m - robot.x_m),
+                            robot.y_m + t * (target.y_m - robot.y_m), 0.0})) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   // Zero once stopped: no path, or at the goal facing its heading.
   Velocity velocity_from(const Pose2d& robot) {

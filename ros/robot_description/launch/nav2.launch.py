@@ -8,13 +8,14 @@ from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
 
 NAV2_NODES = ["controller_server", "planner_server", "behavior_server",
-              "velocity_smoother", "bt_navigator"]
+              "velocity_smoother", "collision_monitor", "bt_navigator"]
 
 
 def generate_launch_description():
     params = PathJoinSubstitution(
         [FindPackageShare("robot_description"), "config", "nav2.yaml"])
-    # The controller and recoveries go through the velocity smoother to /cmd_vel.
+    # The controller and recoveries go through the velocity smoother, then the
+    # collision monitor, to /cmd_vel.
     to_smoother = [("cmd_vel", "cmd_vel_nav")]
 
     return LaunchDescription([
@@ -25,8 +26,9 @@ def generate_launch_description():
         Node(package="nav2_behaviors", executable="behavior_server",
              parameters=[params], remappings=to_smoother),
         Node(package="nav2_velocity_smoother", executable="velocity_smoother",
-             parameters=[params],
-             remappings=to_smoother + [("cmd_vel_smoothed", "cmd_vel")]),
+             parameters=[params], remappings=to_smoother),
+        Node(package="nav2_collision_monitor", executable="collision_monitor",
+             parameters=[params]),
         Node(package="nav2_bt_navigator", executable="bt_navigator",
              parameters=[params]),
         Node(package="nav2_lifecycle_manager", executable="lifecycle_manager",
