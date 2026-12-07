@@ -2,8 +2,8 @@ import math
 
 import pytest
 
-from goal_runs import (STILL_S, RunTracker, read_goals, result_row,
-                       yaw_error_deg)
+from goal_runs import (STILL_S, RunTracker, is_stack_listening, read_goals,
+                       result_row, yaw_error_deg)
 
 
 def drive(tracker, points, start_s=0.0, period_s=0.05):
@@ -77,3 +77,16 @@ def test_result_row_of_a_timed_out_run_has_no_time():
     row = result_row("2", 0.0, tracker, None)
     assert row["success"] is False
     assert row["time_s"] == ""
+
+
+def test_sends_once_a_stacks_planner_is_matched():
+    assert is_stack_listening(["planner"], 1)
+    assert is_stack_listening(["bt_navigator", "recorder"], 2)
+
+
+def test_waits_while_only_a_recorder_listens():
+    assert not is_stack_listening(["recorder"], 1)
+
+
+def test_waits_for_the_planner_seen_but_not_yet_matched():
+    assert not is_stack_listening(["recorder", "planner"], 1)

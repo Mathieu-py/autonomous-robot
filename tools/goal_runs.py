@@ -2,7 +2,8 @@
 by the robot's map pose (map -> base_link): time, path length, success.
 
 Sends each goal on /goal_pose, which RViz's "2D Goal Pose" uses, so it measures
-Nav2 and our own planner and follower alike. A goal counts as reached once the
+Nav2 and our own planner and follower alike; it waits for a stack to listen
+there, as a goal sent sooner is lost. A goal counts as reached once the
 robot stands still within ARRIVED_M of it; one that takes longer than
 TIMEOUT_S fails and is stopped. Ctrl+C stops it too, with a goal where the
 robot stands.
@@ -28,6 +29,8 @@ PAUSE_S = 2.0  # between goals
 POSE_PERIOD_S = 0.05
 MAP_FRAME = "map"
 BASE_FRAME = "base_link"
+# Their /goal_pose subscriptions: our planner's, Nav2's.
+GOAL_LISTENERS = {"planner", "bt_navigator"}
 
 
 class RunTracker:
@@ -69,6 +72,14 @@ def read_goals(path):
         return [(row["goal"], float(row["x_m"]), float(row["y_m"]),
                  math.radians(float(row["yaw_deg"])))
                 for row in csv.DictReader(f)]
+
+
+def is_stack_listening(subscriber_nodes, matched_count):
+    """A navigation stack subscribes to /goal_pose, and the publisher has
+    matched every subscriber seen, a recorder say: a goal sent sooner is
+    lost."""
+    return (bool(GOAL_LISTENERS & set(subscriber_nodes))
+            and matched_count >= len(subscriber_nodes))
 
 
 def yaw_error_deg(yaw, goal_yaw):
@@ -135,6 +146,19 @@ def main():
         goal.pose.orientation.w = math.cos(yaw / 2)
         goal_publisher.publish(goal)
 
+    def stack_is_listening():
+        subscribers = node.get_subscriptions_info_by_topic(
+            goal_publisher.topic_name)
+        return is_stack_listening([s.node_name for s in subscribers],
+                                  goal_publisher.get_subscription_count())
+
+    def wait_for_stack():
+        if not stack_is_listening():
+            print("Waiting for a navigation stack on /goal_pose (is it "
+                  "running?)")
+        while not stack_is_listening():
+            spin_for(0.1)
+
     def wait_for_pose():
         pose = read_pose()
         while pose is None:
@@ -157,6 +181,7 @@ def main():
         """Drives to one goal from where the robot stands; returns its tracker
         and arrival time, or None once stopped after TIMEOUT_S."""
         tracker = RunTracker(x, y)
+        wait_for_stack()
         start_pose = wait_for_pose()
         start_s = time.monotonic()
         tracker.feed(start_s, *start_pose)
