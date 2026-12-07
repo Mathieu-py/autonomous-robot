@@ -40,6 +40,9 @@ class PathFollower {
   // Turning to the goal's heading, it slows as the ramp can stop, so it stops
   // turning this near it, and the ramp's stop covers what's left.
   static constexpr double kGoalYawToleranceRad = 0.02;
+  // How late the robot's map pose shows a command's turn (fitted to the
+  // robot's turns, 7 December 2026): at 1 rad/s, 5 degrees behind.
+  static constexpr double kDriveLagS = 0.09;
 
   // An empty path stops the robot.
   void follow(std::vector<Pose2d> path) {
@@ -116,7 +119,10 @@ class PathFollower {
   }
 
   // Zero once stopped: no path, or at the goal facing its heading.
-  Velocity velocity_from(const Pose2d& robot) {
+  // sent_turn_radps: the turn rate last sent, which the pose doesn't show yet.
+  Velocity velocity_from(const Pose2d& robot_now, double sent_turn_radps) {
+    const Pose2d robot{robot_now.x_m, robot_now.y_m,
+                       robot_now.yaw_rad + sent_turn_radps * kDriveLagS};
     if (phase_ == Phase::kDriving && has_arrived(robot)) {
       phase_ = Phase::kTurningToGoalHeading;
     }

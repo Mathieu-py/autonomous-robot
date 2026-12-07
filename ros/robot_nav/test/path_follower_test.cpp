@@ -2,7 +2,9 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
+#include <deque>
 #include <numbers>
 #include <vector>
 
@@ -37,18 +39,29 @@ std::vector<Pose2d> l_shaped_path() {
   return path;
 }
 
-// Drives a robot that moves exactly as commanded until the follower stops.
-Pose2d drive(PathFollower& follower, Pose2d robot, double max_s) {
+// Drives a robot that moves as commanded, lag_s late as the real one, in
+// 10 ms steps, until the follower stops and the robot with it.
+Pose2d drive(PathFollower& follower, Pose2d robot, double max_s,
+             double lag_s = PathFollower::kDriveLagS) {
+  constexpr double kStepS = 0.01;
+  const int steps_per_tick = static_cast<int>(std::lround(kPeriodS / kStepS));
   VelocityRamp ramp;
-  for (double t_s = 0.0; t_s < max_s; t_s += kPeriodS) {
-    const Velocity command =
-        ramp.step_toward(follower.velocity_from(robot), kPeriodS);
-    robot.x_m += command.speed_mps * std::cos(robot.yaw_rad) * kPeriodS;
-    robot.y_m += command.speed_mps * std::sin(robot.yaw_rad) * kPeriodS;
-    robot.yaw_rad += command.turn_radps * kPeriodS;
-    if (follower.is_stopped() && ramp.current() == Velocity{}) {
-      break;
+  std::deque<Velocity> in_flight(std::lround(lag_s / kStepS), Velocity{});
+  for (int step = 0; step * kStepS < max_s; ++step) {
+    if (step % steps_per_tick == 0) {
+      const bool is_still = std::ranges::all_of(
+          in_flight, [](const Velocity& v) { return v == Velocity{}; });
+      if (follower.is_stopped() && ramp.current() == Velocity{} && is_still) {
+        break;
+      }
+      ramp.step_toward(follower.velocity_from(robot, ramp.current().turn_radps), kPeriodS);
     }
+    in_flight.push_back(ramp.current());
+    const Velocity moving = in_flight.front();
+    in_flight.pop_front();
+    robot.x_m += moving.speed_mps * std::cos(robot.yaw_rad) * kStepS;
+    robot.y_m += moving.speed_mps * std::sin(robot.yaw_rad) * kStepS;
+    robot.yaw_rad += moving.turn_radps * kStepS;
   }
   return robot;
 }
@@ -61,14 +74,14 @@ double heading_error_rad(const Pose2d& robot, double yaw_rad) {
 
 TEST(PathFollower, StaysStoppedWithNoPath) {
   PathFollower follower;
-  EXPECT_EQ(follower.velocity_from({0.0, 0.0, 0.0}), Velocity{});
+  EXPECT_EQ(follower.velocity_from({0.0, 0.0, 0.0}, 0.0), Velocity{});
   EXPECT_TRUE(follower.is_stopped());
 }
 
 TEST(PathFollower, DrivesAtCruiseSpeedAlongAStraightPath) {
   PathFollower follower;
   follower.follow(straight_path(2.0));
-  const Velocity velocity = follower.velocity_from({0.0, 0.0, 0.0});
+  const Velocity velocity = follower.velocity_from({0.0, 0.0, 0.0}, 0.0);
   EXPECT_DOUBLE_EQ(velocity.speed_mps, PathFollower::kCruiseSpeedMps);
   EXPECT_NEAR(velocity.turn_radps, 0.0, 1e-12);
 }
@@ -76,7 +89,7 @@ TEST(PathFollower, DrivesAtCruiseSpeedAlongAStraightPath) {
 TEST(PathFollower, SteersLeftTowardsAPathOnItsLeft) {
   PathFollower follower;
   follower.follow(straight_path(2.0));
-  const Velocity velocity = follower.velocity_from({0.0, -0.1, 0.0});
+  const Velocity velocity = follower.velocity_from({0.0, -0.1, 0.0}, 0.0);
   EXPECT_GT(velocity.speed_mps, 0.0);
   EXPECT_GT(velocity.turn_radps, 0.0);
 }
@@ -84,7 +97,7 @@ TEST(PathFollower, SteersLeftTowardsAPathOnItsLeft) {
 TEST(PathFollower, SteersRightTowardsAPathOnItsRight) {
   PathFollower follower;
   follower.follow(straight_path(2.0));
-  const Velocity velocity = follower.velocity_from({0.0, 0.1, 0.0});
+  const Velocity velocity = follower.velocity_from({0.0, 0.1, 0.0}, 0.0);
   EXPECT_GT(velocity.speed_mps, 0.0);
   EXPECT_LT(velocity.turn_radps, 0.0);
 }
@@ -92,7 +105,7 @@ TEST(PathFollower, SteersRightTowardsAPathOnItsRight) {
 TEST(PathFollower, TurnsOnTheSpotRightToFaceAPathOnItsRight) {
   PathFollower follower;
   follower.follow(straight_path(2.0));
-  const Velocity velocity = follower.velocity_from({0.0, 0.0, 1.6});
+  const Velocity velocity = follower.velocity_from({0.0, 0.0, 1.6}, 0.0);
   EXPECT_EQ(velocity.speed_mps, 0.0);
   EXPECT_EQ(velocity.turn_radps, -PathFollower::kTurnRadps);
 }
@@ -100,7 +113,7 @@ TEST(PathFollower, TurnsOnTheSpotRightToFaceAPathOnItsRight) {
 TEST(PathFollower, TurnsOnTheSpotToFaceAPathBehindIt) {
   PathFollower follower;
   follower.follow(straight_path(2.0));
-  const Velocity velocity = follower.velocity_from({0.0, 0.0, kPi});
+  const Velocity velocity = follower.velocity_from({0.0, 0.0, kPi}, 0.0);
   EXPECT_EQ(velocity.speed_mps, 0.0);
   EXPECT_EQ(std::abs(velocity.turn_radps), PathFollower::kTurnRadps);
 }
@@ -109,7 +122,7 @@ TEST(PathFollower, SlowsOnASharpTurn) {
   PathFollower follower;
   follower.follow(straight_path(2.0));
   // The path's 0.4 m point is 0.7 rad to its left: a 0.31 m turn radius.
-  const Velocity velocity = follower.velocity_from({0.0, 0.0, -0.7});
+  const Velocity velocity = follower.velocity_from({0.0, 0.0, -0.7}, 0.0);
   EXPECT_LT(velocity.speed_mps, PathFollower::kCruiseSpeedMps);
   EXPECT_GT(velocity.speed_mps, PathFollower::kMinTurningSpeedMps);
 }
@@ -117,15 +130,15 @@ TEST(PathFollower, SlowsOnASharpTurn) {
 TEST(PathFollower, SlowsNearTheGoal) {
   PathFollower follower;
   follower.follow(straight_path(1.0));
-  EXPECT_DOUBLE_EQ(follower.velocity_from({0.8, 0.0, 0.0}).speed_mps, 0.1);
-  EXPECT_DOUBLE_EQ(follower.velocity_from({0.94, 0.0, 0.0}).speed_mps,
+  EXPECT_DOUBLE_EQ(follower.velocity_from({0.8, 0.0, 0.0}, 0.0).speed_mps, 0.1);
+  EXPECT_DOUBLE_EQ(follower.velocity_from({0.94, 0.0, 0.0}, 0.0).speed_mps,
                    PathFollower::kMinApproachSpeedMps);
 }
 
 TEST(PathFollower, TurnsToTheGoalsHeadingOnceThere) {
   PathFollower follower;
   follower.follow(straight_path(1.0, kPi / 2));
-  const Velocity velocity = follower.velocity_from({0.99, 0.0, 0.0});
+  const Velocity velocity = follower.velocity_from({0.99, 0.0, 0.0}, 0.0);
   EXPECT_EQ(velocity.speed_mps, 0.0);
   EXPECT_GT(velocity.turn_radps, 0.0);
 }
@@ -133,7 +146,7 @@ TEST(PathFollower, TurnsToTheGoalsHeadingOnceThere) {
 TEST(PathFollower, TurnsRightToTheGoalsHeadingOnceThere) {
   PathFollower follower;
   follower.follow(straight_path(1.0, -kPi / 2));
-  const Velocity velocity = follower.velocity_from({0.99, 0.0, 0.0});
+  const Velocity velocity = follower.velocity_from({0.99, 0.0, 0.0}, 0.0);
   EXPECT_EQ(velocity.speed_mps, 0.0);
   EXPECT_LT(velocity.turn_radps, 0.0);
 }
@@ -141,14 +154,14 @@ TEST(PathFollower, TurnsRightToTheGoalsHeadingOnceThere) {
 TEST(PathFollower, KeepsDrivingWhileTheGoalIsStillAhead) {
   PathFollower follower;
   follower.follow(straight_path(1.0, kPi / 2));
-  EXPECT_GT(follower.velocity_from({0.96, 0.0, 0.0}).speed_mps, 0.0);
+  EXPECT_GT(follower.velocity_from({0.96, 0.0, 0.0}, 0.0).speed_mps, 0.0);
   EXPECT_TRUE(follower.is_driving());
 }
 
 TEST(PathFollower, ArrivesOncePastTheGoalToOneSide) {
   PathFollower follower;
   follower.follow(straight_path(1.0, kPi / 2));
-  const Velocity velocity = follower.velocity_from({1.01, 0.03, 0.0});
+  const Velocity velocity = follower.velocity_from({1.01, 0.03, 0.0}, 0.0);
   EXPECT_EQ(velocity.speed_mps, 0.0);
   EXPECT_FALSE(follower.is_driving());
 }
@@ -156,8 +169,8 @@ TEST(PathFollower, ArrivesOncePastTheGoalToOneSide) {
 TEST(PathFollower, KeepsTurningToTheHeadingThoughTurningNudgesIt) {
   PathFollower follower;
   follower.follow(straight_path(1.0, kPi / 2));
-  follower.velocity_from({0.99, 0.0, 0.0});
-  const Velocity velocity = follower.velocity_from({0.96, 0.0, 0.5});
+  follower.velocity_from({0.99, 0.0, 0.0}, 0.0);
+  const Velocity velocity = follower.velocity_from({0.96, 0.0, 0.5}, 0.0);
   EXPECT_EQ(velocity.speed_mps, 0.0);
   EXPECT_GT(velocity.turn_radps, 0.0);
 }
@@ -165,22 +178,22 @@ TEST(PathFollower, KeepsTurningToTheHeadingThoughTurningNudgesIt) {
 TEST(PathFollower, DrivesBackWhenItsPoseJumpsOffTheGoalWhileTurning) {
   PathFollower follower;
   follower.follow(straight_path(1.0, kPi / 2));
-  follower.velocity_from({0.99, 0.0, 0.0});
-  EXPECT_GT(follower.velocity_from({0.90, 0.0, 0.3}).speed_mps, 0.0);
+  follower.velocity_from({0.99, 0.0, 0.0}, 0.0);
+  EXPECT_GT(follower.velocity_from({0.90, 0.0, 0.3}, 0.0).speed_mps, 0.0);
   EXPECT_TRUE(follower.is_driving());
 }
 
 TEST(PathFollower, StopsOnceFacingTheGoalsHeading) {
   PathFollower follower;
   follower.follow(straight_path(1.0, kPi / 2));
-  EXPECT_EQ(follower.velocity_from({0.99, 0.0, kPi / 2 - 0.01}), Velocity{});
+  EXPECT_EQ(follower.velocity_from({0.99, 0.0, kPi / 2 - 0.01}, 0.0), Velocity{});
   EXPECT_TRUE(follower.is_stopped());
 }
 
 TEST(PathFollower, SlowsIntoTheGoalsHeading) {
   PathFollower follower;
   follower.follow(straight_path(1.0, kPi / 2));
-  const Velocity velocity = follower.velocity_from({0.99, 0.0, kPi / 2 - 0.1});
+  const Velocity velocity = follower.velocity_from({0.99, 0.0, kPi / 2 - 0.1}, 0.0);
   EXPECT_GT(velocity.turn_radps, 0.0);
   EXPECT_LT(velocity.turn_radps, PathFollower::kTurnRadps);
 }
@@ -195,11 +208,20 @@ TEST(PathFollower, LandsOnTheGoalsHeadingFromAnyTurn) {
   }
 }
 
+TEST(PathFollower, LandsNearTheGoalsHeadingThoughTheLagIsOff) {
+  for (const double lag_s : {0.05, 0.12}) {
+    PathFollower follower;
+    follower.follow(straight_path(1.0, kPi / 2));
+    const Pose2d end = drive(follower, {1.0, 0.0, 0.0}, 10.0, lag_s);
+    EXPECT_LT(heading_error_rad(end, kPi / 2), 0.03) << lag_s;
+  }
+}
+
 TEST(PathFollower, TurnsNoFasterThanOnTheSpotNearTheGoal) {
   PathFollower follower;
   follower.follow(straight_path(1.0));
   // The goal 3 cm ahead and 1.5 cm left: a 3.75 cm turn radius.
-  const Velocity velocity = follower.velocity_from({0.97, -0.015, 0.0});
+  const Velocity velocity = follower.velocity_from({0.97, -0.015, 0.0}, 0.0);
   EXPECT_GT(velocity.speed_mps, 0.0);
   EXPECT_NEAR(velocity.turn_radps, PathFollower::kTurnRadps, 1e-9);
 }
@@ -209,7 +231,7 @@ TEST(PathFollower, StopsForAnEmptyPath) {
   follower.follow(straight_path(1.0));
   follower.follow({});
   EXPECT_TRUE(follower.is_stopped());
-  EXPECT_EQ(follower.velocity_from({0.0, 0.0, 0.0}), Velocity{});
+  EXPECT_EQ(follower.velocity_from({0.0, 0.0, 0.0}, 0.0), Velocity{});
 }
 
 TEST(PathFollower, ReachesTheGoalOfAnLShapedPath) {
@@ -234,9 +256,9 @@ TEST(PathFollower, TurnsAroundThenReachesTheGoalOfAPathBehindIt) {
 TEST(PathFollower, IsDrivingUntilItReachesTheGoal) {
   PathFollower follower;
   follower.follow(straight_path(1.0, kPi / 2));
-  follower.velocity_from({0.0, 0.0, 0.0});
+  follower.velocity_from({0.0, 0.0, 0.0}, 0.0);
   EXPECT_TRUE(follower.is_driving());
-  follower.velocity_from({0.99, 0.0, 0.0});
+  follower.velocity_from({0.99, 0.0, 0.0}, 0.0);
   EXPECT_FALSE(follower.is_driving());  // turning to the goal's heading
 }
 
@@ -251,7 +273,7 @@ TEST(PathFollower, ApproachSpeedSlowsNearTheGoal) {
 TEST(PathFollower, TargetsThePathPastWhatBlocksIt) {
   PathFollower follower;
   follower.follow(straight_path(2.0));
-  follower.velocity_from({0.0, 0.0, 0.0});
+  follower.velocity_from({0.0, 0.0, 0.0}, 0.0);
   const auto blocked = [](const Pose2d& p) { return p.x_m > 0.3 && p.x_m < 0.9; };
   EXPECT_NEAR(follower.target_beyond({0.0, 0.0, 0.0}, 0.4, 1.0, blocked).x_m, 0.9, 1e-9);
   const auto clear = [](const Pose2d&) { return false; };
@@ -263,7 +285,7 @@ TEST(PathFollower, TargetsThePathPastWhatBlocksItFromOffThePath) {
   // but before what blocks it.
   PathFollower follower;
   follower.follow(straight_path(2.0));
-  follower.velocity_from({0.5, 0.6, 0.0});
+  follower.velocity_from({0.5, 0.6, 0.0}, 0.0);
   const auto blocked = [](const Pose2d& p) { return p.x_m > 0.6 && p.x_m < 0.9; };
   EXPECT_NEAR(follower.target_beyond({0.5, 0.6, 0.0}, 0.4, 1.0, blocked).x_m, 0.9, 1e-9);
 }
@@ -271,7 +293,7 @@ TEST(PathFollower, TargetsThePathPastWhatBlocksItFromOffThePath) {
 TEST(PathFollower, TargetsTheGoalWhenAllIsBlocked) {
   PathFollower follower;
   follower.follow(straight_path(2.0));
-  follower.velocity_from({0.0, 0.0, 0.0});
+  follower.velocity_from({0.0, 0.0, 0.0}, 0.0);
   const auto all = [](const Pose2d&) { return true; };
   EXPECT_NEAR(follower.target_beyond({0.0, 0.0, 0.0}, 0.4, 1.0, all).x_m, 2.0, 1e-9);
 }
@@ -279,7 +301,7 @@ TEST(PathFollower, TargetsTheGoalWhenAllIsBlocked) {
 TEST(PathFollower, SeesABlockOnlyWithinTheDistanceAhead) {
   PathFollower follower;
   follower.follow(straight_path(2.0));
-  follower.velocity_from({0.0, 0.0, 0.0});
+  follower.velocity_from({0.0, 0.0, 0.0}, 0.0);
   const auto far_block = [](const Pose2d& p) { return p.x_m > 1.5; };
   EXPECT_FALSE(follower.is_blocked_within({0.0, 0.0, 0.0}, 1.0, far_block));
   EXPECT_TRUE(follower.is_blocked_within({0.0, 0.0, 0.0}, 1.6, far_block));
@@ -295,18 +317,18 @@ TEST(PathFollower, SeesABlockOnTheWayToATargetOffThePath) {
 TEST(PathFollower, ComesFurtherAlongThePathOnlyByPassingItsPoints) {
   PathFollower follower;
   follower.follow(straight_path(2.0));
-  follower.velocity_from({0.0, 0.0, 0.0});
+  follower.velocity_from({0.0, 0.0, 0.0}, 0.0);
   const size_t start = follower.closest_index();
-  follower.velocity_from({0.0, 0.5, 0.0});  // off to the side
+  follower.velocity_from({0.0, 0.5, 0.0}, 0.0);  // off to the side
   EXPECT_EQ(follower.closest_index(), start);
-  follower.velocity_from({0.6, 0.3, 0.0});
+  follower.velocity_from({0.6, 0.3, 0.0}, 0.0);
   EXPECT_GT(follower.closest_index(), start);
 }
 
 TEST(PathFollower, GivesItsPointsFromTheClosestToTheDistanceAhead) {
   PathFollower follower;
   follower.follow(straight_path(2.0));
-  follower.velocity_from({0.5, 0.0, 0.0});
+  follower.velocity_from({0.5, 0.0, 0.0}, 0.0);
   const auto points = follower.points_within({0.5, 0.0, 0.0}, 0.42);
   ASSERT_FALSE(points.empty());
   EXPECT_NEAR(points.front().x_m, 0.5, 1e-9);

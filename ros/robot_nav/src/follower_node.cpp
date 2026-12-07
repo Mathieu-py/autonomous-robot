@@ -120,7 +120,7 @@ class FollowerNode : public rclcpp::Node {
                            "No recent scan: waiting");
       return {};
     }
-    const Velocity preferred = follower_.velocity_from(*robot);
+    const Velocity preferred = follower_.velocity_from(*robot, ramp_.current().turn_radps);
     if (follower_.is_stopped()) {
       RCLCPP_INFO(get_logger(), "At the goal");
       return {};
