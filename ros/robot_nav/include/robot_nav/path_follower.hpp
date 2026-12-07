@@ -14,8 +14,8 @@
 // Pure pursuit along a path to its last pose, with nav2.yaml's Regulated Pure
 // Pursuit settings: turns on the spot to face the path, steers toward a point
 // a lookahead ahead on it, slows on sharp turns and near the goal, then turns
-// to the goal's heading. Turn rates stay under 1.5 rad/s by construction:
-// 0.2 + 1.5 x 0.085 = 0.33 <= 0.46 m/s, robot.yaml's wheel limit. No ROS.
+// to the goal's heading. Turn rates stay within kTurnRadps, as on the spot:
+// 0.2 + 1.0 x 0.085 = 0.29 <= 0.46 m/s, robot.yaml's wheel limit. No ROS.
 namespace robot_nav {
 
 class PathFollower {
@@ -31,9 +31,15 @@ class PathFollower {
   // Facing further from the path than this, it turns on the spot.
   static constexpr double kTurnOnTheSpotRad = 0.785;
   static constexpr double kTurnRadps = 1.0;
-  // As nav2.yaml's goal checker.
+  // It drives to within kArriveM of the goal, or within kGoalToleranceM (as
+  // nav2.yaml's goal checker) once the goal is beside or behind it. Pushed
+  // past kGoalToleranceM while turning to the goal's heading, by a
+  // localization correction say, it drives back.
+  static constexpr double kArriveM = 0.02;
   static constexpr double kGoalToleranceM = 0.05;
-  static constexpr double kGoalYawToleranceRad = 0.25;
+  // Turning to the goal's heading, it slows as the ramp can stop, so it stops
+  // turning this near it, and the ramp's stop covers what's left.
+  static constexpr double kGoalYawToleranceRad = 0.02;
 
   // An empty path stops the robot.
   void follow(std::vector<Pose2d> path) {
@@ -111,9 +117,12 @@ class PathFollower {
 
   // Zero once stopped: no path, or at the goal facing its heading.
   Velocity velocity_from(const Pose2d& robot) {
-    if (phase_ == Phase::kDriving &&
-        distance_m(robot, path_.back()) < kGoalToleranceM) {
-      phase_ = Phase::kTurningToGoalHeading;  // held, though it drifts off
+    if (phase_ == Phase::kDriving && has_arrived(robot)) {
+      phase_ = Phase::kTurningToGoalHeading;
+    }
+    if (phase_ == Phase::kTurningToGoalHeading &&
+        distance_m(robot, path_.back()) > kGoalToleranceM) {
+      phase_ = Phase::kDriving;
     }
     if (phase_ == Phase::kTurningToGoalHeading &&
         std::abs(goal_heading_error_rad(robot)) < kGoalYawToleranceRad) {
@@ -123,8 +132,7 @@ class PathFollower {
       case Phase::kDriving:
         return driving_velocity(robot);
       case Phase::kTurningToGoalHeading:
-        // The ramp's stop from the full rate turns about the tolerance more.
-        return turning_toward(goal_heading_error_rad(robot));
+        return turning_onto(goal_heading_error_rad(robot));
       case Phase::kStopped:
         break;
     }
@@ -181,12 +189,30 @@ class PathFollower {
           speed_mps, std::max(kMinApproachSpeedMps,
                               kCruiseSpeedMps * goal_distance_m / kApproachM));
     }
-    return speed_mps;
+    // Near the goal the arc can tighten past turning at kTurnRadps.
+    return std::min(speed_mps, kTurnRadps / std::abs(curvature));
+  }
+
+  // Beside or behind it, driving on would only circle back for it.
+  bool has_arrived(const Pose2d& robot) const {
+    const Pose2d& goal = path_.back();
+    const double distance = distance_m(robot, goal);
+    const double goal_ahead_m = (goal.x_m - robot.x_m) * std::cos(robot.yaw_rad) +
+                                (goal.y_m - robot.y_m) * std::sin(robot.yaw_rad);
+    return distance < kArriveM || (distance < kGoalToleranceM && goal_ahead_m <= 0.0);
   }
 
   // On the spot, at the full rate.
   static Velocity turning_toward(double angle_rad) {
     return {0.0, std::copysign(kTurnRadps, angle_rad)};
+  }
+
+  // On the spot, slowing to stop there, braking a little under the ramp's
+  // limit so the ramp keeps up.
+  static Velocity turning_onto(double angle_rad) {
+    const double braking_radps2 = 0.8 * VelocityRamp::kTurnAccelRadps2;
+    const double stoppable_radps = std::sqrt(2.0 * braking_radps2 * std::abs(angle_rad));
+    return {0.0, std::copysign(std::min(kTurnRadps, stoppable_radps), angle_rad)};
   }
 
   double goal_heading_error_rad(const Pose2d& robot) const {

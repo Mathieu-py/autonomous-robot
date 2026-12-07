@@ -125,7 +125,7 @@ TEST(PathFollower, SlowsNearTheGoal) {
 TEST(PathFollower, TurnsToTheGoalsHeadingOnceThere) {
   PathFollower follower;
   follower.follow(straight_path(1.0, kPi / 2));
-  const Velocity velocity = follower.velocity_from({0.97, 0.0, 0.0});
+  const Velocity velocity = follower.velocity_from({0.99, 0.0, 0.0});
   EXPECT_EQ(velocity.speed_mps, 0.0);
   EXPECT_GT(velocity.turn_radps, 0.0);
 }
@@ -133,25 +133,75 @@ TEST(PathFollower, TurnsToTheGoalsHeadingOnceThere) {
 TEST(PathFollower, TurnsRightToTheGoalsHeadingOnceThere) {
   PathFollower follower;
   follower.follow(straight_path(1.0, -kPi / 2));
-  const Velocity velocity = follower.velocity_from({0.97, 0.0, 0.0});
+  const Velocity velocity = follower.velocity_from({0.99, 0.0, 0.0});
   EXPECT_EQ(velocity.speed_mps, 0.0);
   EXPECT_LT(velocity.turn_radps, 0.0);
 }
 
-TEST(PathFollower, KeepsTurningToTheHeadingThoughItDriftsOffTheGoal) {
+TEST(PathFollower, KeepsDrivingWhileTheGoalIsStillAhead) {
   PathFollower follower;
   follower.follow(straight_path(1.0, kPi / 2));
-  follower.velocity_from({0.97, 0.0, 0.0});
-  const Velocity velocity = follower.velocity_from({0.90, 0.0, 0.5});
+  EXPECT_GT(follower.velocity_from({0.96, 0.0, 0.0}).speed_mps, 0.0);
+  EXPECT_TRUE(follower.is_driving());
+}
+
+TEST(PathFollower, ArrivesOncePastTheGoalToOneSide) {
+  PathFollower follower;
+  follower.follow(straight_path(1.0, kPi / 2));
+  const Velocity velocity = follower.velocity_from({1.01, 0.03, 0.0});
+  EXPECT_EQ(velocity.speed_mps, 0.0);
+  EXPECT_FALSE(follower.is_driving());
+}
+
+TEST(PathFollower, KeepsTurningToTheHeadingThoughTurningNudgesIt) {
+  PathFollower follower;
+  follower.follow(straight_path(1.0, kPi / 2));
+  follower.velocity_from({0.99, 0.0, 0.0});
+  const Velocity velocity = follower.velocity_from({0.96, 0.0, 0.5});
   EXPECT_EQ(velocity.speed_mps, 0.0);
   EXPECT_GT(velocity.turn_radps, 0.0);
+}
+
+TEST(PathFollower, DrivesBackWhenItsPoseJumpsOffTheGoalWhileTurning) {
+  PathFollower follower;
+  follower.follow(straight_path(1.0, kPi / 2));
+  follower.velocity_from({0.99, 0.0, 0.0});
+  EXPECT_GT(follower.velocity_from({0.90, 0.0, 0.3}).speed_mps, 0.0);
+  EXPECT_TRUE(follower.is_driving());
 }
 
 TEST(PathFollower, StopsOnceFacingTheGoalsHeading) {
   PathFollower follower;
   follower.follow(straight_path(1.0, kPi / 2));
-  EXPECT_EQ(follower.velocity_from({0.98, 0.0, kPi / 2 - 0.1}), Velocity{});
+  EXPECT_EQ(follower.velocity_from({0.99, 0.0, kPi / 2 - 0.01}), Velocity{});
   EXPECT_TRUE(follower.is_stopped());
+}
+
+TEST(PathFollower, SlowsIntoTheGoalsHeading) {
+  PathFollower follower;
+  follower.follow(straight_path(1.0, kPi / 2));
+  const Velocity velocity = follower.velocity_from({0.99, 0.0, kPi / 2 - 0.1});
+  EXPECT_GT(velocity.turn_radps, 0.0);
+  EXPECT_LT(velocity.turn_radps, PathFollower::kTurnRadps);
+}
+
+TEST(PathFollower, LandsOnTheGoalsHeadingFromAnyTurn) {
+  for (const double start_error_rad : {0.03, 0.1, 0.3, 1.0, 3.0}) {
+    PathFollower follower;
+    follower.follow(straight_path(1.0, kPi / 2));
+    const Pose2d end = drive(follower, {1.0, 0.0, kPi / 2 - start_error_rad}, 10.0);
+    EXPECT_TRUE(follower.is_stopped());
+    EXPECT_LT(heading_error_rad(end, kPi / 2), 0.015) << start_error_rad;
+  }
+}
+
+TEST(PathFollower, TurnsNoFasterThanOnTheSpotNearTheGoal) {
+  PathFollower follower;
+  follower.follow(straight_path(1.0));
+  // The goal 3 cm ahead and 1.5 cm left: a 3.75 cm turn radius.
+  const Velocity velocity = follower.velocity_from({0.97, -0.015, 0.0});
+  EXPECT_GT(velocity.speed_mps, 0.0);
+  EXPECT_NEAR(velocity.turn_radps, PathFollower::kTurnRadps, 1e-9);
 }
 
 TEST(PathFollower, StopsForAnEmptyPath) {
@@ -167,8 +217,7 @@ TEST(PathFollower, ReachesTheGoalOfAnLShapedPath) {
   follower.follow(l_shaped_path());
   const Pose2d end = drive(follower, {0.0, 0.0, 0.0}, 60.0);
   EXPECT_TRUE(follower.is_stopped());
-  EXPECT_LT(std::hypot(end.x_m - 1.0, end.y_m - 1.0),
-            PathFollower::kGoalToleranceM);
+  EXPECT_LT(std::hypot(end.x_m - 1.0, end.y_m - 1.0), PathFollower::kArriveM);
   EXPECT_LT(heading_error_rad(end, kPi / 2),
             PathFollower::kGoalYawToleranceRad);
 }
@@ -178,7 +227,7 @@ TEST(PathFollower, TurnsAroundThenReachesTheGoalOfAPathBehindIt) {
   follower.follow(straight_path(1.0));
   const Pose2d end = drive(follower, {0.0, 0.0, kPi}, 60.0);
   EXPECT_TRUE(follower.is_stopped());
-  EXPECT_LT(std::hypot(end.x_m - 1.0, end.y_m), PathFollower::kGoalToleranceM);
+  EXPECT_LT(std::hypot(end.x_m - 1.0, end.y_m), PathFollower::kArriveM);
   EXPECT_LT(heading_error_rad(end, 0.0), PathFollower::kGoalYawToleranceRad);
 }
 
@@ -187,7 +236,7 @@ TEST(PathFollower, IsDrivingUntilItReachesTheGoal) {
   follower.follow(straight_path(1.0, kPi / 2));
   follower.velocity_from({0.0, 0.0, 0.0});
   EXPECT_TRUE(follower.is_driving());
-  follower.velocity_from({0.97, 0.0, 0.0});
+  follower.velocity_from({0.99, 0.0, 0.0});
   EXPECT_FALSE(follower.is_driving());  // turning to the goal's heading
 }
 

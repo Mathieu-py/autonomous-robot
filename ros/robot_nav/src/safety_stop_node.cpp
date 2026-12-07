@@ -1,5 +1,5 @@
 // The last guard before the wheels: relays cmd_vel_nav to /cmd_vel, but sends
-// zero instead while the command would bring the robot within 3 cm of
+// zero instead while the command would bring the robot within 1 cm of
 // something /scan shows before it could stop, or while the scan is over 0.5 s
 // old. Zero too when the commands stop while it's moving, sooner than the
 // bridge's 1 s, and on Ctrl+C, a kill or a closed terminal.

@@ -1,0 +1,6 @@
+goal,success,time_s,path_m,straight_m,end_error_m,end_yaw_error_deg
+1,True,27.56,4.136,3.256,0.031,6.0
+2,False,,3.272,2.606,1.261,87.2
+3,False,,0.783,3.15,3.066,73.9
+4,True,7.5,0.446,0.481,0.041,8.9
+5,False,,1.138,1.691,1.426,170.9
