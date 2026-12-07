@@ -35,7 +35,7 @@ class PathFollower {
   // nav2.yaml's goal checker) once the goal is beside or behind it. Pushed
   // past kGoalToleranceM while turning to the goal's heading, by a
   // localization correction say, it drives back.
-  static constexpr double kArriveM = 0.02;
+  static constexpr double kArriveM = 0.01;
   static constexpr double kGoalToleranceM = 0.05;
   // Turning to the goal's heading, it slows as the ramp can stop, so it stops
   // turning this near it, and the ramp's stop covers what's left.
