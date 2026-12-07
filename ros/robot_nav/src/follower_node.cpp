@@ -138,6 +138,7 @@ class FollowerNode : public rclcpp::Node {
     if (pico_stop_reason_ == kBumperStop && robot && !recovery_.has_given_up()) {
       if (!recovery_.is_active()) {
         recovery_.start(*robot);
+        ramp_ = VelocityRamp();  // the Pico has the wheels still, not mid-turn
         const std::vector<Point2d> hit = recovery_.hit_points();
         remembered_.insert(remembered_.end(), hit.begin(), hit.end());
         RCLCPP_WARN(get_logger(), "Bumper hit: backing up to go round it");
