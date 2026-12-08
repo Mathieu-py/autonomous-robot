@@ -8,7 +8,9 @@
 // Pure EKF for a two-wheel robot: fuses wheel odometry with a gyro whose zero
 // offset drifts. Learns the offset only while not turning (the wheels miss
 // some rotation at each start and stop), and skips the wheels while they slip.
-// No ROS.
+// Readings may correct the heading's past but never the position's, which
+// only adds up the speed: localization has already corrected its past, and
+// moving it again would move a robot standing still. No ROS.
 namespace robot_ekf {
 
 // How fast each quantity can change between readings, as a spread per
@@ -177,7 +179,7 @@ class Ekf {
 
   // One scalar reading. A held offset counts as known, so a disagreement moves
   // the turn rate rather than the heading's past. Joseph form keeps the
-  // covariance right for either gain.
+  // covariance right for any gain.
   void update(const Row& h, double reading, double variance,
               bool can_change_gyro_bias = true) {
     Matrix weighting = covariance_;
@@ -188,7 +190,8 @@ class Ekf {
     const double innovation = reading - (h * state_)(0);
     const double innovation_variance =
         (h * weighting * h.transpose())(0) + variance;
-    const Vector gain = weighting * h.transpose() / innovation_variance;
+    Vector gain = weighting * h.transpose() / innovation_variance;
+    gain.segment<2>(kX).setZero();
     state_ += gain * innovation;
     state_(kYaw) = wrapped(state_(kYaw));
     const Matrix keep = Matrix::Identity() - gain * h;

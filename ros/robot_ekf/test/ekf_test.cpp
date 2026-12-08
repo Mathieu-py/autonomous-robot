@@ -80,6 +80,21 @@ TEST(Ekf, LearnsAGyroOffsetAndKeepsTheHeading) {
   EXPECT_LT(std::abs(ekf.state()(Ekf::kYaw)), 0.2 * kDegree);
 }
 
+TEST(Ekf, HoldsItsPositionStillWhileLearningTheOffset) {
+  Ekf ekf(kProcessNoise, kInitialGyroBiasSpreadRadps);
+  double t_s = 0.0;
+  // 2 m and a quarter turn with an offset not yet learned, then 30 s still.
+  drive(ekf, t_s, 500, 0.2, 0.0, 0.002);
+  drive(ekf, t_s, 157, 0.0, 0.5, 0.502);
+  const double x_m = ekf.state()(Ekf::kX);
+  const double y_m = ekf.state()(Ekf::kY);
+  const double bias_radps = ekf.state()(Ekf::kGyroBias);
+  drive(ekf, t_s, 1500, 0.0, 0.0, 0.002);
+  EXPECT_GT(std::abs(ekf.state()(Ekf::kGyroBias) - bias_radps), 0.0002);
+  EXPECT_NEAR(ekf.state()(Ekf::kX), x_m, 1e-4);
+  EXPECT_NEAR(ekf.state()(Ekf::kY), y_m, 1e-4);
+}
+
 TEST(Ekf, FollowsAQuarterTurn) {
   Ekf ekf(kProcessNoise, kInitialGyroBiasSpreadRadps);
   double t_s = 0.0;
