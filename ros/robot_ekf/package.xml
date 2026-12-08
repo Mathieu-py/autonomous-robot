@@ -3,7 +3,7 @@
 <package format="3">
   <name>robot_ekf</name>
   <version>0.1.0</version>
-  <description>Our own EKF: fuses /odom's speeds with the gyro's turn rate and estimates the gyro's zero offset; publishes /ekf/odom and the odom -> base_link transform.</description>
+  <description>Our own EKF: fuses /odom's speeds with the gyro's turn rate and estimates the gyro's zero offset; publishes /ekf/odom and the odom -> base_link transform. ekf_replay runs a recording through it offline.</description>
   <maintainer email="mathieu.sevestre@gmail.com">Mathieu Sevestre</maintainer>
   <license>MIT</license>
 
@@ -14,6 +14,8 @@
   <depend>geometry_msgs</depend>
   <depend>nav_msgs</depend>
   <depend>rclcpp</depend>
+  <depend>rosbag2_cpp</depend>
+  <depend>rosbag2_storage</depend>
   <depend>sensor_msgs</depend>
   <depend>std_msgs</depend>
   <depend>tf2_ros</depend>

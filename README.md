@@ -6,12 +6,12 @@ It runs ROS 2 Jazzy on a Raspberry Pi 5, with a Raspberry Pi Pico 2 W handling m
 
 ## Status
 
-As of 30 November 2026:
+As of 8 December 2026:
 
 - **Parts:** ordered and received.
 - **Simulation:** ROS 2 Jazzy, Gazebo and Nav2 run under WSL2. The Nav2 TurtleBot demo reaches its goals at about real time.
 - **Hardware:** every part passed its [bench tests](docs/bench-tests.md). The robot is built and drives on the floor on its own battery: PID speed control with bumper, low-battery, stall and watchdog stops on the Pico, and ROS 2 on the Pi, which powers itself off when the battery runs low.
-- **Milestones:** [milestone 1](docs/milestone-1.md) (drive it), [milestone 2](docs/milestone-2.md) (know where it is), [milestone 3](docs/milestone-3.md) (see) and [milestone 4](docs/milestone-4.md) (go places) are finished: after a 1 m square, the robot's own EKF knows where it ended to within 0.2–0.9° and 8–15 mm over three days; its first map of a room, from the LiDAR and SLAM Toolbox, matches a tape measure to within 4 cm; and our own A* planner and pure-pursuit follower drive it to five goals across that room within 1% of Nav2's time and path length. Each milestone ends with a measurement written up in this repo.
+- **Milestones:** [milestone 1](docs/milestone-1.md) (drive it), [milestone 2](docs/milestone-2.md) (know where it is), [milestone 3](docs/milestone-3.md) (see), [milestone 4](docs/milestone-4.md) (go places) and [milestone 5](docs/milestone-5.md) (don't hit things) are finished: after a 1 m square, the robot's own EKF knows where it ended to within 0.2–0.9° and 8–15 mm over three days; its first map of a room, from the LiDAR and SLAM Toolbox, matches a tape measure to within 4 cm; and our own A* planner and pure-pursuit follower drive it to five goals across that room within 1% of Nav2's time and path length, and now go round what isn't on the map: 119 of 120 goals over 24 tours with obstacles in the way, by the last tours stopping within 1.3 cm and 0.9° of each goal. Each milestone ends with a measurement written up in this repo.
 
 ## Documents
 
@@ -23,6 +23,7 @@ As of 30 November 2026:
 - [milestone-2.md](docs/milestone-2.md): milestone 2 write-up: wheel odometry, our EKF against robot_localization, and the square tests
 - [milestone-3.md](docs/milestone-3.md): milestone 3 write-up: the LiDAR and its mount, the laser's frame, and the first map checked with a tape measure
 - [milestone-4.md](docs/milestone-4.md): milestone 4 write-up: localizing on a saved map, Nav2 as the yardstick, and our own A* planner and pure-pursuit follower driven against it
+- [milestone-5.md](docs/milestone-5.md): milestone 5 write-up: local avoidance, the bumper back-up and our safety stop, against Nav2's collision monitor, and arriving within a centimetre
 - [results/](results/README.md): test data, logs and charts, such as PID step responses
 - [tools/](tools/): helper scripts, such as `plot_pid.py` for charting a PID log
 

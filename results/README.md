@@ -123,7 +123,7 @@ Recorded on the Pi with `ros2 bag record -o ~/bags/odom_noise_2026-11-25 /odom /
 
 The drift test for milestone 2, after UMBmark. `python3 tools/odom_drive.py square 1.0` drives four 1 m sides at 0.1 m/s, each followed by a 90° turn on the spot at 0.5 rad/s, to the left (`square -1.0` turns right), stopping fully between moves. The deck carries a flag on its front edge and one on its rear edge, 240 mm apart with the turning centre midway, each set on a tape mark at the start. Afterwards each flag's distance from its own mark is measured in mm, along (+ ahead) and across (+ right). The robot's turn past whole turns is atan2(rear across − front across, 240 + front along − rear along), and where it ended is the flags' midpoint.
 
-Each session was recorded with `ros2 bag record /odom /odometry/filtered /ekf/odom /imu/data_raw /cmd_vel /ekf/gyro_bias /battery /joint_states` into `~/bags/` (outside the repo) and compared with `python3 tools/end_pose_errors.py <bag dir> results/squares/<floor csv>` (ROS 2 sourced). Each floor CSV lists the measured drives by their order in the recording, counting from 0, with the four flag readings. The tool prints each estimate's turn and end error for each drive, and how far each turn and side ran past its target by our EKF. Files are named by date, run number and what changed. Every session: three squares each way (run 05: one), on the battery, on a hard floor.
+Each session was recorded with `ros2 bag record /odom /odometry/filtered /ekf/odom /imu/data_raw /cmd_vel /ekf/gyro_bias /battery /joint_states` into `~/bags/` (outside the repo) and compared with `python3 tools/end_pose_errors.py <bag dir> results/squares/<floor csv>` (ROS 2 sourced). Each floor CSV lists the measured drives by their order in the recording, counting from 0, with the four flag readings. The tool prints each estimate's turn and end error for each drive, and how far each turn and side ran past its target by our EKF. To score a change to our EKF on these recordings, give it a third argument: the poses from `ros2 run robot_ekf ekf_replay <bag dir>` ([pi-setup section 8](../docs/pi-setup.md#8-frames-wheel-odometry-and-the-ekf)), which then stand in for `/ekf/odom`. Files are named by date, run number and what changed. Every session: three squares each way (run 05: one), on the battery, on a hard floor.
 
 | Run | What changed | Robot ended, from its start | Our EKF | robot_localization | `/odom` |
 | --- | --- | --- | --- | --- | --- |
@@ -217,3 +217,39 @@ Runs 02 and 03's goals ([chart](nav/2026-11-30-run02-run03-ours-vs-nav2.png)):
 - **Planned paths** ([picture](nav/2026-11-30-sim-plans-ours-vs-nav2.png)): each stack's first plan for each goal, in Nav2's loopback simulator on the same map, each leg starting from the goal before. Ours, A* on the 5 cm grid, runs straight and turns at 45°, 18.63 m in all; Nav2's NavFn is smoother but wavier, 19.30 m.
 
 ![Both stacks' planned paths to the room goals in the loopback simulator](nav/2026-11-30-sim-plans-ours-vs-nav2.png)
+
+**Milestone 5, 6–8 December 2026:** the room's goals with things in the way that aren't on the map ([milestone 5](../docs/milestone-5.md)). On 6 December, a box about 50 cm wide, off-centre, 85 cm ahead of the start mark; from 7 December, a globe 45 cm wide in its place and a post about 10 cm wide on the way to goal 1. Tours named `bumper` add a low object under the LiDAR's plane, for the bumper. Each tour from 7 December on was recorded on the Pi into `~/bags/` (outside the repo); `tools/standing_drift.py` reads them. Times and paths are given only for tours that reached all five goals; Nav2's paths were also shorter where it gave up. 7 December's run 02 was dropped, as its first goal was lost before the stack was listening.
+
+| Run | What | Reached | Time | Path / straight lines | Stopped from the goals |
+| --- | --- | --- | --- | --- | --- |
+| [6 Dec 00](nav/2026-12-06-run00-ours-box.csv) | Ours, 50 cm box on the way to goal 1 | 5 of 5 | 109.7 s | 16.45 / 13.30 m (+24%) | 4.5–5.3 cm, 2.9–6.4° |
+| [6 Dec 01](nav/2026-12-06-run01-ours-box.csv) | Ours, box, with a person stepping in its way | 5 of 5 | 128.3 s | 17.73 / 13.25 m (+34%) | 4.5–5.3 cm, 3.5–13.9° |
+| [6 Dec 02](nav/2026-12-06-run02-ours-bumper.csv) | Ours, box and a low object; the bumper hit it, and it turned before backing up | 5 of 5 | 114.6 s | 16.77 / 13.21 m (+27%) | 3.8–6.3 cm, 2.6–13.1° |
+| [6 Dec 03](nav/2026-12-06-run03-nav2-box.csv) | Nav2, box; goal 1 failed in the gap beside it | 4 of 5 | – | – | 4.1–4.3 cm, 0.1–7.9° |
+| [6 Dec 04](nav/2026-12-06-run04-ours-bumper.csv) | Ours, box and a low object, the back-up fixed | 5 of 5 | 121.1 s | 16.70 / 13.29 m (+26%) | 3.5–7.9 cm, 5.3–10.9° |
+| [6 Dec 05](nav/2026-12-06-run05-ours-bumper.csv) | Ours, box and a low object; goal 3 failed after a 25 cm localization jump | 4 of 5 | – | – | 4.2–5.0 cm, 4.1–9.1° |
+| [7 Dec 01](nav/2026-12-07-run01-ours-bumper.csv) | Ours, globe, post and a low object | 5 of 5 | 113.5 s | 17.29 / 13.32 m (+30%) | 4.2–5.3 cm, 2.9–10.9° |
+| [7 Dec 03](nav/2026-12-07-run03-ours-bumper.csv) | Ours, globe, post and a low object; one bumper hit | 5 of 5 | 120.9 s | 17.39 / 13.29 m (+31%) | 4.0–7.2 cm, 3.9–13.7° |
+| [7 Dec 04](nav/2026-12-07-run04-ours-bumper.csv) | Ours, globe, post and a low object; one bumper hit | 5 of 5 | 122.8 s | 17.70 / 13.22 m (+34%) | 4.0–4.9 cm, 2.2–5.0° |
+| [7 Dec 05](nav/2026-12-07-run05-ours-bumper.csv) | Ours, globe, post and a low object; one bumper hit | 5 of 5 | 122.6 s | 17.46 / 13.29 m (+31%) | 4.0–6.4 cm, 2.7–7.0° |
+| [7 Dec 06](nav/2026-12-07-run06-ours-box.csv) | Ours, globe and post | 5 of 5 | 108.8 s | 16.74 / 13.29 m (+26%) | 4.4–8.6 cm, 3.6–6.7° |
+| [7 Dec 07](nav/2026-12-07-run07-ours-box.csv) | Ours, globe and post | 5 of 5 | 120.1 s | 17.64 / 13.27 m (+33%) | 4.4–4.9 cm, 4.3–13.7° |
+| [7 Dec 08](nav/2026-12-07-run08-ours-box.csv) | Ours, globe and post | 5 of 5 | 111.0 s | 17.49 / 13.28 m (+32%) | 3.9–4.5 cm, 2.3–4.5° |
+| [7 Dec 09](nav/2026-12-07-run09-nav2-box.csv) | Nav2, globe and post; goals 2, 3 and 5 failed, in the gap above the globe | 2 of 5 | – | – | 3.1–4.1 cm, 6.0–8.9° |
+| [7 Dec 10](nav/2026-12-07-run10-nav2-box.csv) | Nav2, globe and post; goals 2 and 3 failed | 3 of 5 | – | – | 3.8–4.1 cm, 4.3–9.4° |
+| [7 Dec 11](nav/2026-12-07-run11-nav2-box.csv) | Nav2, globe and post; goals 2 and 3 failed | 3 of 5 | – | – | 3.6–4.1 cm, 6.6–8.7° |
+| [7 Dec 12](nav/2026-12-07-run12-ours-box.csv) | Ours, arriving within 2 cm and slowing into the heading | 5 of 5 | 118.2 s | 17.41 / 13.38 m (+30%) | 0.9–1.5 cm, 2.9–3.7° |
+| [7 Dec 13](nav/2026-12-07-run13-ours-box.csv) | Ours, as run 12 | 5 of 5 | 116.8 s | 17.38 / 13.35 m (+30%) | 0.4–2.1 cm, 3.0–3.8° |
+| [7 Dec 14](nav/2026-12-07-run14-ours-box.csv) | Ours, as run 12 | 5 of 5 | 114.0 s | 17.46 / 13.35 m (+31%) | 1.2–4.4 cm, 0.1–3.8° |
+| [7 Dec 15](nav/2026-12-07-run15-ours-box.csv) | Ours, allowing for its lag; new localization settings | 5 of 5 | 115.6 s | 17.11 / 13.36 m (+28%) | 1.3–2.0 cm, 0.1–0.9° |
+| [7 Dec 16](nav/2026-12-07-run16-ours-box.csv) | Ours, as run 15 | 5 of 5 | 118.8 s | 17.30 / 13.37 m (+29%) | 1.1–2.6 cm, 0.0–0.7° |
+| [7 Dec 17](nav/2026-12-07-run17-ours-box.csv) | Ours, as run 15 | 5 of 5 | 112.9 s | 16.90 / 13.36 m (+26%) | 1.3–2.1 cm, 0.0–0.4° |
+| [7 Dec 18](nav/2026-12-07-run18-ours-box.csv) | Ours, arriving within 1 cm | 5 of 5 | 110.5 s | 16.35 / 13.38 m (+22%) | 0.3–1.4 cm, 0.2–0.5° |
+| [7 Dec 19](nav/2026-12-07-run19-ours-box.csv) | Ours, as run 18 | 5 of 5 | 116.1 s | 16.73 / 13.38 m (+25%) | 0.3–2.8 cm, 0.2–0.6° |
+| [7 Dec 20](nav/2026-12-07-run20-ours-box.csv) | Ours, as run 18 | 5 of 5 | 113.1 s | 16.64 / 13.38 m (+24%) | 0.2–0.7 cm, 0.4–0.5° |
+| [8 Dec 01](nav/2026-12-08-run01-ours-box.csv) | Ours, our EKF holding a standing robot's position | 5 of 5 | 114.4 s | 17.18 / 13.39 m (+28%) | 0.3–0.5 cm, 0.0–0.4° |
+| [8 Dec 02](nav/2026-12-08-run02-ours-box.csv) | Ours, as 8 December run 01 | 5 of 5 | 111.9 s | 16.72 / 13.37 m (+25%) | 0.4–1.3 cm, 0.1–0.8° |
+| [8 Dec 03](nav/2026-12-08-run03-ours-box.csv) | Ours, as 8 December run 01 | 5 of 5 | 113.5 s | 16.65 / 13.38 m (+24%) | 0.3–0.4 cm, 0.1–0.9° |
+
+- **Going round:** ours reached 119 of 120 goals over its 24 tours; Nav2 12 of 20 over its 4, held up in gaps beside the obstacles that ours went through, where Regulated Pure Pursuit's collision check reported a collision ahead. On goal 1, the one both started from the same place each time, ours took 24.4 s on average on 7 December (runs 01–08) and Nav2 26.7 s (runs 09–11).
+- **Ending on the mark:** by hand, from the bumper's tip to the start mark at the end of each tour: about 7–10 cm until 7 December's run 08, then 4.7–6.7 cm (runs 12–14), 3.6–4.5 cm (15–17), 2.5–3.0 cm (18–20) and 3.2 cm (8 December, 01–03).

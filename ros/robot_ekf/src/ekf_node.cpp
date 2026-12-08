@@ -12,6 +12,7 @@
 #include "nav_msgs/msg/odometry.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "robot_ekf/ekf.hpp"
+#include "robot_ekf/readings_from_messages.hpp"
 #include "robot_ekf/reorder_buffer.hpp"
 #include "sensor_msgs/msg/imu.hpp"
 #include "std_msgs/msg/float64.hpp"
@@ -69,16 +70,12 @@ class EkfNode : public rclcpp::Node {
   using Readings = ReorderBuffer<Reading, std::variant_size_v<Reading>>;
 
   void on_wheels(const nav_msgs::msg::Odometry& msg) {
-    const auto& twist = msg.twist;
     queue(msg.header.stamp,
-          StampedWheels{msg.header.stamp,
-                        {twist.twist.linear.x, twist.twist.angular.z,
-                         twist.covariance[kXX], twist.covariance[kYawYaw]}});
+          StampedWheels{msg.header.stamp, wheel_reading(msg)});
   }
 
   void on_gyro(const sensor_msgs::msg::Imu& msg) {
-    queue(msg.header.stamp, GyroReading{msg.angular_velocity.z,
-                                        msg.angular_velocity_covariance[8]});
+    queue(msg.header.stamp, gyro_reading(msg));
   }
 
   void queue(const builtin_interfaces::msg::Time& stamp,

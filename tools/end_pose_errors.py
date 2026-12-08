@@ -2,7 +2,12 @@
 ended, after odom_drive.py squares or spins measured on the floor, and show
 how far each move ran past its target by our EKF.
 
-Usage (ROS 2 sourced): python3 tools/end_pose_errors.py <bag dir> <floor csv>
+Usage (ROS 2 sourced):
+  python3 tools/end_pose_errors.py <bag dir> <floor csv> [replay csv]
+
+With a replay CSV, written by `ros2 run robot_ekf ekf_replay <bag dir>`, our
+EKF's poses come from it instead of the recorded /ekf/odom: this scores an EKF
+change on squares already driven.
 
 Each drive is one odom_drive.py run: its /cmd_vel messages, with gaps of
 under 5 s. The floor CSV names each measured drive by its index in the
@@ -59,6 +64,11 @@ def load(bag_path):
         sys.exit(f"No /cmd_vel, or a pose topic missing, in {bag_path}")
     return {topic: np.array(rows) for topic, rows in poses.items()}, \
         np.array(commands)
+
+
+def replay_poses(csv_path):
+    """ekf_replay's poses, as (stamp, x, y, yaw) rows like load's."""
+    return np.loadtxt(csv_path, delimiter=",", skiprows=1, ndmin=2)
 
 
 def drives(commands):
@@ -176,9 +186,12 @@ def print_overshoots(turns, sides):
 
 
 def main():
-    if len(sys.argv) != 3:
+    if len(sys.argv) not in (3, 4):
         sys.exit(__doc__)
     poses, commands = load(sys.argv[1])
+    if len(sys.argv) == 4:
+        poses[EKF_TOPIC] = replay_poses(sys.argv[3])
+        print(f"Our EKF replayed: {sys.argv[3]}")
     drive_commands = drives(commands)
     with open(sys.argv[2], newline="") as floor_file:
         floor_rows = list(csv.DictReader(floor_file))

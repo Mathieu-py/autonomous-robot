@@ -5,7 +5,8 @@ import pytest
 
 from end_pose_errors import (FLAG_SPACING_MM, PoseChange, drives, errors,
                              floor_end_pose, moves_of, overshoots,
-                             planned_turn_deg, pose_change, sample_sd)
+                             planned_turn_deg, pose_change, replay_poses,
+                             sample_sd)
 
 
 def flag_readings(ahead_mm, left_mm, left_over_deg):
@@ -121,3 +122,18 @@ def test_a_window_without_poses_stops_the_tool():
 def test_spread_is_the_sample_standard_deviation():
     assert sample_sd([1.0, 3.0]) == pytest.approx(math.sqrt(2.0))
     assert math.isnan(sample_sd([1.0]))
+
+
+def test_reads_a_replay_as_stamped_poses(tmp_path):
+    replay = tmp_path / "replay.csv"
+    replay.write_text("stamp_s,x_m,y_m,yaw_rad\n"
+                      "100.00,0.0,0.0,0.0\n"
+                      "100.02,0.004,0.0,0.001\n")
+    assert replay_poses(replay).tolist() == \
+        [[100.0, 0.0, 0.0, 0.0], [100.02, 0.004, 0.0, 0.001]]
+
+
+def test_reads_a_one_pose_replay_as_one_row(tmp_path):
+    replay = tmp_path / "replay.csv"
+    replay.write_text("stamp_s,x_m,y_m,yaw_rad\n100.00,0.1,0.2,0.3\n")
+    assert replay_poses(replay).shape == (1, 4)

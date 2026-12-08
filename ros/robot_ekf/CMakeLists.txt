@@ -17,6 +17,8 @@ find_package(builtin_interfaces REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(nav_msgs REQUIRED)
+find_package(rosbag2_cpp REQUIRED)
+find_package(rosbag2_storage REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(tf2_ros REQUIRED)
@@ -32,7 +34,17 @@ target_link_libraries(robot_ekf_node PRIVATE
   ${sensor_msgs_TARGETS}
   ${std_msgs_TARGETS})
 
-install(TARGETS robot_ekf_node DESTINATION lib/${PROJECT_NAME})
+# Replays a recording through the EKF offline, to try EKF changes.
+add_executable(ekf_replay src/ekf_replay.cpp)
+target_link_libraries(ekf_replay PRIVATE
+  Eigen3::Eigen
+  rclcpp::rclcpp
+  rosbag2_cpp::rosbag2_cpp
+  rosbag2_storage::rosbag2_storage
+  ${nav_msgs_TARGETS}
+  ${sensor_msgs_TARGETS})
+
+install(TARGETS robot_ekf_node ekf_replay DESTINATION lib/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
