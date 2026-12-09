@@ -263,12 +263,13 @@ Runs 02 and 03's goals ([chart](nav/2026-11-30-run02-run03-ours-vs-nav2.png)):
 
 ## Exploring ([maps/](maps/))
 
-The robot exploring the room on its own, from no map ([milestone 6](../docs/milestone-6.md), [pi-setup section 15](../docs/pi-setup.md#15-exploring-a-room)): SLAM Toolbox maps, and our planner drives from frontier to frontier until none is left, then back to the start. The explored map is saved with `map_saver_cli`, compared with `tools/map_compare.py` against the room's map from 29 November (`~/maps/room`, outside the repo), and drawn on it with `tools/plot_explored.py`. Each run is recorded on the Pi into `~/bags/` (outside the repo). Run 01 was started again as run 02.
+The robot exploring the room on its own, from no map ([milestone 6](../docs/milestone-6.md), [pi-setup section 15](../docs/pi-setup.md#15-exploring-a-room)): SLAM Toolbox maps, and our planner drives from frontier to frontier until none is left, then back to the start. The explored map is saved with `map_saver_cli`, compared with `tools/map_compare.py` against the room's map from 29 November (`~/maps/room`, outside the repo), and drawn on it with `tools/plot_explored.py`. Each run is recorded on the Pi into `~/bags/` (outside the repo). Run 01 was started again as run 02; runs 04 and 05 weren't kept, and 05's battery ran low after 92 s.
 
 | Run | What | Time | Path | Goals | Floor mapped | Ended from the start mark |
 | --- | --- | --- | --- | --- | --- | --- |
 | [9 Dec 02](maps/2026-12-09-explore-02.png) | The room, with furniture moved and a box put in its way | 399 s | 46.9 m | 28: 14 reached, 4 left as their frontiers went, 10 dropped | 97.0% | 1.5 cm, by hand |
 | [9 Dec 03](maps/2026-12-09-explore-03.png) | As run 02, with bumper hits kept as walls | 260 s to `No frontier left` | 29.7 m | 24: 16 reached, 8 left, none dropped | 97.0% | Didn't get back: no path it would plan from beside the couch |
+| [9 Dec 06](maps/2026-12-09-explore-06.png) | As run 03, keeping 15.7 cm from walls rather than 18.2, backing up 20 cm by odometry, and a box put on its path | 263 s | 29.4 m | 27: 13 reached, 12 left, 2 dropped | 97.2% | 0.2 cm, by hand |
 
 ![The map explored on 9 December, run 02, fitted onto the room's map from 29 November](maps/2026-12-09-explore-02.png)
 
@@ -279,3 +280,9 @@ The robot exploring the room on its own, from no map ([milestone 6](../docs/mile
 
 - **Run 03:** with bumper hits kept as walls, 5 hits (the triangles), 4 across the way into the room's lower part in 17 s and 1 at the hallway, left each place once shut; no goal was dropped, and exploring took 260 s against run 02's 389 s, to `No frontier left`. SLAM Toolbox again kept to a map every 2.00 s (2.10 s at most). Fitted onto the room's map by 3.4 and 1.0 cm and 5.55°, partly as the robot's heading on the map began at −3°.
 - **Run 03 didn't get back:** it ended its exploring in the 40 cm gap between the couch and the wall, and the sharpened map left no way back that kept the planner's 18.2 cm from wall cells' centres, though the robot had driven both ways. The planner now keeps 15.7 cm ([milestone 6](../docs/milestone-6.md#what-went-wrong-and-what-it-taught)); planned again on run 03's maps, both the return and a destination clicked afterwards find a way.
+
+![The map explored on 9 December, run 06, with the bumper hits](maps/2026-12-09-explore-06.png)
+
+- **Run 06:** back at the start 11 s after `No frontier left` (252 s), 0.2 cm from the mark by hand, nothing to the side. Fitted onto the room's map by 1.2 and 1.1 cm and 1.62°; wall distances median 5.7 cm, 95% within 52.5 cm, mostly the furniture moved. SLAM Toolbox kept to a map every 2.00 s (2.09 s at most), and just after the run `top` showed the Pi 93% idle, with a load of 0.30 of its 4 cores over the five minutes the run took. Its map is the bag's last `/map`, as map_saver wasn't run; done the same way, run 03's matches map_saver's file pixel for pixel. No destination was clicked.
+- **The box,** put down about 0.4 m ahead on its path 162 s in: the follower went round it from the LiDAR at once, SLAM Toolbox mapped it 5 s later and the planner replanned round it, and the robot reached that goal 13 s after the box went down.
+- **Bumper hits:** 4 (the triangles), three at the ledge into the room's lower part and one at the hallway. Of the 2 goals dropped, one went after 10 s without headway past the ledge (the cross), and one as the last hit shut its way. Three back-ups measured 20.2 cm by odometry; the fourth ended at 3.5 cm, as the planner's empty path for the shut-off goal ended it. A back-up now outlasts its path ([milestone 6](../docs/milestone-6.md#what-went-wrong-and-what-it-taught)).

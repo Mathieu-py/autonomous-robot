@@ -103,7 +103,6 @@ class FollowerNode : public rclcpp::Node {
     follower_.follow(std::move(poses));
     if (follower_.is_stopped()) {
       goal_.reset();
-      recovery_.finish();
       RCLCPP_INFO(get_logger(), "Empty path: stopping");
     } else {
       goal_ = follower_.goal();
@@ -145,14 +144,16 @@ class FollowerNode : public rclcpp::Node {
 
   bool is_pico_stopped() const { return pico_stop_reason_ != kNoPicoStop; }
 
-  // No path or settling, and the last command sent was zero.
+  bool is_following() const { return !follower_.is_stopped() || settler_.is_active(); }
+
+  // Not following or backing up, and the last command sent was zero.
   bool is_quiet() const {
-    return follower_.is_stopped() && !settler_.is_active() &&
-           ramp_.current() == Velocity{};
+    return !is_following() && !recovery_.is_active() && ramp_.current() == Velocity{};
   }
 
   Velocity target_velocity() {
-    if (follower_.is_stopped() && !settler_.is_active()) {
+    // A back-up outlasts its path: the bumper may still be pressed.
+    if (!is_following() && !recovery_.is_active()) {
       return {};
     }
     const std::optional<Pose2d> robot = robot_pose();
@@ -161,9 +162,10 @@ class FollowerNode : public rclcpp::Node {
     }
     if (recovery_.is_active()) {  // the Pico cleared once the bumper was free
       recovery_.finish();
-      RCLCPP_INFO(get_logger(), "Backed off the bumper hit: going round it");
+      RCLCPP_INFO(get_logger(), "Backed off the bumper hit%s",
+                  is_following() ? ": going round it" : "");
     }
-    if (!robot) {
+    if (!is_following() || !robot) {
       return {};
     }
     if (settler_.is_active()) {
@@ -221,9 +223,8 @@ class FollowerNode : public rclcpp::Node {
         return backing;
       }
     }
-    RCLCPP_WARN(get_logger(),
-                "The Pico stopped the motors (%s): dropping the path",
-                pico_stop_reason_.c_str());
+    RCLCPP_WARN(get_logger(), "The Pico stopped the motors (%s)%s", pico_stop_reason_.c_str(),
+                is_following() ? ": dropping the path" : "");
     report(*dropped_publisher_);
     drop_path();
     return {};
@@ -295,9 +296,6 @@ class FollowerNode : public rclcpp::Node {
     return obstacles;
   }
 
-  // Where the robot is now, in base_link as it was when the scan began: by
-  // odometry, smooth where the map pose jumps. At 0.2 m/s a scan up to 0.15 s
-  // old is otherwise up to 3 cm out.
   // Smooth, unlike the map pose, which jumps as SLAM or localization corrects it.
   std::optional<Pose2d> odometry_pose() {
     try {
@@ -312,6 +310,9 @@ class FollowerNode : public rclcpp::Node {
     }
   }
 
+  // Where the robot is now, in base_link as it was when the scan began: by
+  // odometry, smooth where the map pose jumps. At 0.2 m/s a scan up to 0.15 s
+  // old is otherwise up to 3 cm out.
   std::optional<Pose2d> moved_since_scan() {
     if (!scan_.stamp()) {
       return std::nullopt;

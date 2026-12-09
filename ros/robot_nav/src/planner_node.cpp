@@ -4,8 +4,9 @@
 // On each new map it plans again, and sends the new path if the old one is
 // now shut or costs clearly more. With explore set, it explores: it chooses
 // the goals itself, frontier by frontier (explorer.hpp), shown on /frontiers,
-// until it's back at the start; a goal from RViz ends that. Where the bumper
-// hit (bumper_hits, from the follower) stays a wall, as the LiDAR can't see it.
+// until it's back at the start; a goal from RViz ends that, as does a goal
+// dropped while the Pico reports a low battery. Where the bumper hit
+// (bumper_hits, from the follower) stays a wall, as the LiDAR can't see it.
 
 #include <chrono>
 #include <cmath>
@@ -27,6 +28,7 @@
 #include "robot_nav/frontiers.hpp"
 #include "robot_nav/local_planner.hpp"
 #include "robot_nav/scan_in_base.hpp"
+#include "std_msgs/msg/string.hpp"
 #include "tf2_ros/buffer.h"
 #include "tf2_ros/transform_listener.h"
 #include "visualization_msgs/msg/marker_array.hpp"
@@ -64,6 +66,10 @@ class PlannerNode : public rclcpp::Node {
     hit_subscription_ = create_subscription<geometry_msgs::msg::PolygonStamped>(
         "bumper_hits", 10,
         [this](const geometry_msgs::msg::PolygonStamped& msg) { on_bumper_hit(msg); });
+    // Latched, as pico_bridge publishes it.
+    pico_stop_subscription_ = create_subscription<std_msgs::msg::String>(
+        "pico/stop_reason", rclcpp::QoS(1).transient_local(),
+        [this](const std_msgs::msg::String& msg) { pico_stop_reason_ = msg.data; });
   }
 
  private:
@@ -78,6 +84,8 @@ class PlannerNode : public rclcpp::Node {
   // A result for a goal this near the current one, facing the same way, is its.
   static constexpr double kSameGoalM = 0.02;
   static constexpr double kSameGoalRad = 0.02;
+  // As pico_bridge publishes it, from the firmware's name.
+  static constexpr char kLowBattery[] = "low battery";
 
   void on_map(const nav_msgs::msg::OccupancyGrid& map) {
     map_frame_ = map.header.frame_id;
@@ -137,6 +145,13 @@ class PlannerNode : public rclcpp::Node {
     goal_.reset();
     path_.clear();
     if (!is_exploring()) {
+      return;
+    }
+    // Otherwise every goal after it is dropped too, and each counted as tried.
+    if (!has_arrived && pico_stop_reason_ == kLowBattery) {
+      explorer_.stop();
+      publish_markers({});
+      RCLCPP_WARN(get_logger(), "Battery low: stopped exploring; charge it and start again");
       return;
     }
     const std::optional<Pose2d> robot = robot_pose();
@@ -493,6 +508,7 @@ class PlannerNode : public rclcpp::Node {
   std::optional<CostGrid> grid_;
   std::optional<Pose2d> goal_;  // until reached, dropped or replaced
   std::vector<Point2d> path_;   // as last sent, to goal_
+  std::string pico_stop_reason_ = "none";  // none without pico_bridge
   rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr path_publisher_;
   rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr frontier_publisher_;
   rclcpp::Subscription<nav_msgs::msg::OccupancyGrid>::SharedPtr map_subscription_;
@@ -500,6 +516,7 @@ class PlannerNode : public rclcpp::Node {
   rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr reached_subscription_;
   rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr dropped_subscription_;
   rclcpp::Subscription<geometry_msgs::msg::PolygonStamped>::SharedPtr hit_subscription_;
+  rclcpp::Subscription<std_msgs::msg::String>::SharedPtr pico_stop_subscription_;
 };
 
 }  // namespace robot_nav
