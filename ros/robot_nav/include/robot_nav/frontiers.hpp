@@ -81,6 +81,21 @@ inline std::vector<int8_t> with_specks_filled(const std::vector<int8_t>& occupan
   return filled;
 }
 
+// The cells under points made walls: where the bumper hit something the
+// LiDAR can't see, such as a ledge below its plane. Points off the grid are left out.
+inline std::vector<int8_t> with_walls_at(const std::vector<int8_t>& occupancy, int width,
+                                         int height, const GridPlacement& placement,
+                                         const std::vector<Point2d>& points) {
+  std::vector<int8_t> walled = occupancy;
+  for (const Point2d& point : points) {
+    const Cell cell = placement.cell_at(point);
+    if (cell.col >= 0 && cell.col < width && cell.row >= 0 && cell.row < height) {
+      walled[cell.row * width + cell.col] = 100;
+    }
+  }
+  return walled;
+}
+
 namespace detail {
 
 constexpr std::array<Cell, 4> kStraightSteps{{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}};

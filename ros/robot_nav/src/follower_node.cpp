@@ -3,7 +3,8 @@
 // ramped within the wheels' limits, and round what /scan shows with the local
 // planner. At the goal it waits for localization to settle and creeps the
 // last centimetres. After a bumper hit it backs up, remembers the spot and
-// goes round it; any other Pico stop drops the path, as does no headway along
+// goes round it, and sends the spot on bumper_hits, for the planner to keep
+// as a wall; any other Pico stop drops the path, as does no headway along
 // it for 10 s. Reports each goal it reaches or drops on goal_reached or
 // goal_dropped; a new path to the same goal is a replan, which keeps what it
 // remembers. Waits while the pose or scan is stale. Quiet once stopped, so
@@ -19,6 +20,7 @@
 #include <string>
 #include <vector>
 
+#include "geometry_msgs/msg/polygon_stamped.hpp"
 #include "geometry_msgs/msg/pose_stamped.hpp"
 #include "geometry_msgs/msg/transform_stamped.hpp"
 #include "geometry_msgs/msg/twist.hpp"
@@ -52,6 +54,7 @@ class FollowerNode : public rclcpp::Node {
         create_publisher<geometry_msgs::msg::Twist>("cmd_vel_nav", 10);
     reached_publisher_ = create_publisher<geometry_msgs::msg::PoseStamped>("goal_reached", 10);
     dropped_publisher_ = create_publisher<geometry_msgs::msg::PoseStamped>("goal_dropped", 10);
+    hit_publisher_ = create_publisher<geometry_msgs::msg::PolygonStamped>("bumper_hits", 10);
     // Latched, as the planner publishes it: the current path, even if it came first.
     path_subscription_ = create_subscription<nav_msgs::msg::Path>(
         "plan", rclcpp::QoS(1).transient_local(),
@@ -100,6 +103,7 @@ class FollowerNode : public rclcpp::Node {
     follower_.follow(std::move(poses));
     if (follower_.is_stopped()) {
       goal_.reset();
+      recovery_.finish();
       RCLCPP_INFO(get_logger(), "Empty path: stopping");
     } else {
       goal_ = follower_.goal();
@@ -208,6 +212,7 @@ class FollowerNode : public rclcpp::Node {
         ramp_ = VelocityRamp();  // the Pico has the wheels still, not mid-turn
         const std::vector<Point2d> hit = recovery_.hit_points();
         remembered_.insert(remembered_.end(), hit.begin(), hit.end());
+        publish_hit(hit);
         RCLCPP_WARN(get_logger(), "Bumper hit: backing up to go round it");
       }
       const Velocity backing = recovery_.velocity(*robot, kPeriodS);
@@ -321,14 +326,29 @@ class FollowerNode : public rclcpp::Node {
     follower_.follow({});
     goal_.reset();
     forget_obstacles();
+    recovery_.finish();
     settler_.finish();
   }
 
+  // Leaves a back-up under way: the bumper may still be pressed.
   void forget_obstacles() {
     remembered_.clear();
-    recovery_.finish();
     best_remaining_m_ = std::numeric_limits<double>::infinity();
     blocked_s_ = 0.0;
+  }
+
+  // In the map frame, along the bumper's front.
+  void publish_hit(const std::vector<Point2d>& hit) {
+    geometry_msgs::msg::PolygonStamped polygon;
+    polygon.header.frame_id = map_frame_;
+    polygon.header.stamp = now();
+    for (const Point2d& point : hit) {
+      geometry_msgs::msg::Point32 corner;
+      corner.x = static_cast<float>(point.x_m);
+      corner.y = static_cast<float>(point.y_m);
+      polygon.polygon.points.push_back(corner);
+    }
+    hit_publisher_->publish(polygon);
   }
 
   // The goal, on goal_reached or goal_dropped; then there's no goal.
@@ -394,6 +414,7 @@ class FollowerNode : public rclcpp::Node {
   rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr velocity_publisher_;
   rclcpp::Publisher<geometry_msgs::msg::PoseStamped>::SharedPtr reached_publisher_;
   rclcpp::Publisher<geometry_msgs::msg::PoseStamped>::SharedPtr dropped_publisher_;
+  rclcpp::Publisher<geometry_msgs::msg::PolygonStamped>::SharedPtr hit_publisher_;
   rclcpp::Subscription<nav_msgs::msg::Path>::SharedPtr path_subscription_;
   rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr
       scan_subscription_;

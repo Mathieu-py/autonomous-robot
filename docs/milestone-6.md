@@ -1,17 +1,17 @@
 # Milestone 6: Explore
 
-In progress, 9 December 2026. Our stack now explores on its own. Started in a room with no map, it turns round on the spot, then drives from frontier to frontier, the edges of what SLAM Toolbox has mapped, until none is left, and returns to where it started. In the simulator, on three worlds made from the room's map, it mapped 95.4–95.7% of the floor and came back to within 1 cm of its start, in 2–4 minutes. The whole demo has run there, with a box dropped in its way and a destination clicked at the end. The robot session and the filmed take are next.
+In progress, 9 December 2026. Our stack now explores on its own. Started in a room with no map, it turns round on the spot, then drives from frontier to frontier, the edges of what SLAM Toolbox has mapped, until none is left, and returns to where it started. In the simulator, on three worlds made from the room's map, it mapped 95.4–95.7% of the floor and came back to within 1 cm of its start, in 2–4 minutes. The whole demo has run there, with a box dropped in its way and a destination clicked at the end. On the robot, on 9 December, it explored the real room in 6 min 40 s, mapped 97.0% of its floor, came back to 1.5 cm from its start mark, and then drove to a clicked destination. Ten of its 28 goals lay past ledges below the LiDAR's plane, which it found only with its bumper; it now keeps each bumper hit as a wall. The filmed take is next.
 
 **Done when** ([build plan](build-plan.md)): the final demo runs start to finish, in one unedited take:
 
 | Demo step | In the simulator | On the robot |
 | --- | --- | --- |
-| 1. Placed in a room it has never seen | SLAM Toolbox starts from nothing, on worlds made from the room's map | Not yet |
-| 2. Explores on its own and builds the map | 95.4–95.7% of the floor mapped; walls within a cell of the world's (median 2.3–2.8 cm, cell centre to cell centre) | Not yet |
-| 3. Picks unexplored regions and chooses where to go | 10–13 frontier goals a run, each the cheapest frontier to reach, shown on `/frontiers` | Not yet |
-| 4. Avoids an obstacle placed in its path mid-run | A 30 cm box dropped 0.8 m ahead on its path: it went round it, and replanned twice once SLAM had mapped it | Not yet |
-| 5. Finishes exploring and returns to its start | Every run, within 1.0 cm of the true start | Not yet |
-| 6. Drives to a destination clicked on the map | Reached 2.5 m away in 15.4 s, ending 0.5 cm and 1.8° from it | Not yet |
+| 1. Placed in a room it has never seen | SLAM Toolbox starts from nothing, on worlds made from the room's map | SLAM Toolbox started from nothing, in the room with its furniture moved since its map of 29 November |
+| 2. Explores on its own and builds the map | 95.4–95.7% of the floor mapped; walls within a cell of the world's (median 2.3–2.8 cm, cell centre to cell centre) | 97.0% of the room's floor mapped, in 6 min 40 s and 46.9 m; walls that didn't move within a cell or two of the room's map |
+| 3. Picks unexplored regions and chooses where to go | 10–13 frontier goals a run, each the cheapest frontier to reach, shown on `/frontiers` | 28 frontier goals: 14 reached, 4 left as their frontiers went, 10 dropped past two ledges below the LiDAR's plane |
+| 4. Avoids an obstacle placed in its path mid-run | A 30 cm box dropped 0.8 m ahead on its path: it went round it, and replanned twice once SLAM had mapped it | A box put in its way: it went round it |
+| 5. Finishes exploring and returns to its start | Every run, within 1.0 cm of the true start | 1.5 cm from the start mark, by hand |
+| 6. Drives to a destination clicked on the map | Reached 2.5 m away in 15.4 s, ending 0.5 cm and 1.8° from it | Reached; clicked after the recording stopped, so not measured |
 
 ## What was built
 
@@ -21,7 +21,7 @@ In progress, 9 December 2026. Our stack now explores on its own. Started in a ro
 
 **The planner explores** ([planner_node.cpp](../ros/robot_nav/src/planner_node.cpp)), with `robot_nav.launch.py explore:=true`: it hosts the explorer, so one node owns the map, the grid and the goal, and a goal is never chosen on one map and refused on the next. It shows the frontiers and goals on `/frontiers` in RViz. A goal sent from RViz ends exploring, which is the demo's last click. With or without exploring, on each new map it plans again from the robot, and sends the new path if the old one is now shut or the new one costs at least 0.5 less (about 0.5 m of open floor); near-equal ways don't swap. `/plan` is now latched, as `/map` is, so a follower that starts late still gets the current path.
 
-**The follower reports** ([follower_node.cpp](../ros/robot_nav/src/follower_node.cpp)): each goal it reaches on `goal_reached`, and each it drops (`Blocked`, or a Pico stop) on `goal_dropped`. A new path to the same goal is a replan: it keeps the bumper hits it remembers, any back-up under way, and the time it's been without headway, now counted as what's left of the path not getting shorter, so a stuck robot still gives up while replans come every 2 s.
+**The follower reports** ([follower_node.cpp](../ros/robot_nav/src/follower_node.cpp)): each goal it reaches on `goal_reached`, each it drops (`Blocked`, or a Pico stop) on `goal_dropped`, and each bumper hit on `bumper_hits`, which the planner keeps as a wall (the ledges, below). A new path to the same goal is a replan: it keeps the bumper hits it remembers, any back-up under way, and the time it's been without headway, now counted as what's left of the path not getting shorter, so a stuck robot still gives up while replans come every 2 s.
 
 **Mapping settings** ([slam.yaml](../ros/robot_description/config/slam.yaml)): a scan added every 25 cm or 14° rather than 50 cm or 29°, the map every 2 s rather than 5, and sharper matching, as localization's.
 
@@ -42,14 +42,31 @@ Three worlds from the room's map, sealed: the room; the room with a wall across 
 
 Times run from the first turn to `Explored, and back at the start`. The floor left unmapped is in the shadows of thin walls and furniture, where no ray reaches from anywhere the robot can stand. Wall distances are from cell centre to cell centre, and SLAM's grid is offset from the world's by part of a cell, so they can't read much below 2.5 cm.
 
+## Tested on the robot
+
+9 December 2026, run 02 ([results](../results/README.md#exploring-maps)): the room mapped on 29 November, with the couch and other furniture moved since and a box put in the robot's way mid-run. SLAM Toolbox started from nothing on the start mark.
+
+| Run | Time | Path driven | Goals | Floor mapped | Fitted onto the room's map | Ended from the start mark |
+| --- | --- | --- | --- | --- | --- | --- |
+| 9 Dec 02 | 399 s | 46.9 m | 28: 14 reached, 4 left, 10 dropped | 97.0% | 0.8 and 0.2 cm, 1.67° | 1.5 cm, by hand |
+
+![The map explored on 9 December, run 02, fitted onto the room's map from 29 November](../results/maps/2026-12-09-explore-02.png)
+
+- **The map:** the walls that didn't move lie within a cell or two of the room's map (blue). The 30% of the explored wall cells more than 15 cm from any of the room's (orange) are the furniture moved since, the box, and the hallway past the map's edge; `map_compare.py`'s wall distances, median 6.5 cm and 95% within 56.4 cm, measure those, not the mapping.
+- **SLAM Toolbox kept up** with a map every 2 s: 2.00 s apart, 2.10 s at most, over the run's 200 maps. The Pi's CPU wasn't measured.
+- **The ledges:** 10 of the 28 goals, 3.3 of the 6.7 minutes and 16 bumper hits went on two places past ledges below the LiDAR's plane (the crosses): the hallway, and the room's lower right.
+- **Back at the start,** 1.5 cm from the mark by hand, nothing to the side; then a destination clicked in RViz was reached.
+
 ## What went wrong and what it taught
 
 - **Turning back short of a frontier.** At first the explorer moved on once the robot was within 40 cm of its goal, to save slowing down. In the room, a frontier ran 3 m up a narrow lobe, and its goal was the nearest place within 50 cm of it: turning back 40 cm short, the robot never saw into the lobe, the goal counted as tried, and the lobe was left: 89% of the floor. It now drives to each goal (the frontier usually goes first), and a frontier's goal looks past places tried: 95.7%.
 - **The first turn lost.** The planner sent its first turn before the follower was listening, and exploring never started: milestone 5's lost first path, back. Waiting for a subscriber didn't fix it, as the recorder counts as one; `/plan` is now latched.
+- **Ledges the LiDAR can't see.** On the robot, 10 of 28 goals lay past two ledges below the LiDAR's plane, which sees the floor beyond, so the map showed it open. Each time, the bumper hit, the robot backed up and tried round it, and after 10 s without headway dropped the goal; but a dropped goal rules out only 50 cm round it, so the next was 50 cm further along the same frontier, until none was left: 3.3 of its 6.7 minutes. The follower kept each hit only until its next goal, and the planner never heard of it. Now the follower sends each hit on `bumper_hits`, and the planner keeps it as a wall: on the next map, a path through it is planned round, and frontiers it shuts off are left at once. As that new goal can now come while the robot is still backing up, a new path no longer cuts a back-up short. In the simulator, one hit sent into the two rooms' 70 cm doorway just after the robot turned round shut it: the robot never went through, the far room's frontiers were left at once, with no goal dropped, and it was back at the start in 148 s against 214 s, having mapped 94.4% of the floor against 95.4%, as it saw most of the far room through the doorway. Not yet tried on the robot.
 - **SLAM Toolbox never activated.** Its launch configures it, then activates it once configured; started alongside the whole simulator, the reply to the first was once lost, and there was no map. The simulator now starts it last, and `ros2 lifecycle set /slam_toolbox activate` starts it by hand ([pi-setup section 10](pi-setup.md#10-mapping-with-slam-toolbox)).
 
 ## Not done yet
 
-- **The robot session:** exploring the real room, with a few things moved, against its saved map from 29 November ([pi-setup section 15](pi-setup.md#15-exploring-a-room)), watching the Pi's CPU with SLAM mapping every 2 s.
+- **Bumper hits as walls, on the robot:** a second session with the ledges left as they are.
 - **The filmed take,** start to finish, unedited.
+- **The Pi's CPU** while SLAM maps every 2 s; it kept to its 2 s on 9 December.
 - **Ray shadows:** floor behind thin furniture, seen past only from where the robot can't stand, stays unmapped.

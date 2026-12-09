@@ -117,6 +117,16 @@ TEST(Frontiers, GivesNoGoalForOneItCantReach) {
   EXPECT_FALSE(frontiers[0].goal);
 }
 
+TEST(Frontiers, MakesWallsWhereTheBumperHit) {
+  const GridPlacement placement{-1.0, 2.0, 0.05};
+  const std::vector<int8_t> floor(4 * 3, 0);
+  const std::vector<int8_t> walled = robot_nav::with_walls_at(
+      floor, 4, 3, placement, {placement.centre_of({2, 1}), {5.0, 5.0}});
+  std::vector<int8_t> expected = floor;
+  expected[1 * 4 + 2] = 100;
+  EXPECT_EQ(walled, expected);
+}
+
 TEST(Frontiers, PlacesCellsOnTheFloor) {
   const GridPlacement placement{-2.0, 1.0, 0.05};
   const Cell cell{7, 3};

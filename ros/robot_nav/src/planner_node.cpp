@@ -4,7 +4,8 @@
 // On each new map it plans again, and sends the new path if the old one is
 // now shut or costs clearly more. With explore set, it explores: it chooses
 // the goals itself, frontier by frontier (explorer.hpp), shown on /frontiers,
-// until it's back at the start; a goal from RViz ends that.
+// until it's back at the start; a goal from RViz ends that. Where the bumper
+// hit (bumper_hits, from the follower) stays a wall, as the LiDAR can't see it.
 
 #include <chrono>
 #include <cmath>
@@ -15,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "geometry_msgs/msg/polygon_stamped.hpp"
 #include "geometry_msgs/msg/pose_stamped.hpp"
 #include "nav_msgs/msg/occupancy_grid.hpp"
 #include "nav_msgs/msg/path.hpp"
@@ -59,6 +61,9 @@ class PlannerNode : public rclcpp::Node {
     dropped_subscription_ = create_subscription<geometry_msgs::msg::PoseStamped>(
         "goal_dropped", 10,
         [this](const geometry_msgs::msg::PoseStamped& msg) { on_result(msg, false); });
+    hit_subscription_ = create_subscription<geometry_msgs::msg::PolygonStamped>(
+        "bumper_hits", 10,
+        [this](const geometry_msgs::msg::PolygonStamped& msg) { on_bumper_hit(msg); });
   }
 
  private:
@@ -78,8 +83,7 @@ class PlannerNode : public rclcpp::Node {
     map_frame_ = map.header.frame_id;
     placement_ = {map.info.origin.position.x, map.info.origin.position.y, map.info.resolution};
     occupancy_ = with_specks_filled(map.data, map.info.width, map.info.height);
-    grid_.emplace(occupancy_, map.info.width, map.info.height, map.info.resolution,
-                  clearance_m(), inflation_radius_m_);
+    build_grid(map.info.width, map.info.height);
     const std::optional<Pose2d> robot = robot_pose();
     if (!robot) {
       return;
@@ -143,6 +147,27 @@ class PlannerNode : public rclcpp::Node {
     const std::optional<Pose2d> next = explorer_.on_result(
         has_arrived, frontiers_with(costs_from(*robot)), *robot, now().seconds());
     follow_explorer(before, next);
+  }
+
+  // The next map replans round it, or past it the explorer re-chooses.
+  void on_bumper_hit(const geometry_msgs::msg::PolygonStamped& hit) {
+    if (hit.header.frame_id != map_frame_ || hit.polygon.points.empty() || !grid_) {
+      return;
+    }
+    for (const auto& point : hit.polygon.points) {
+      bumped_.push_back({point.x, point.y});
+    }
+    build_grid(grid_->width(), grid_->height());
+    const auto& middle = hit.polygon.points[hit.polygon.points.size() / 2];
+    RCLCPP_INFO(get_logger(), "Bumper hit at (%.2f, %.2f): a wall there from now on",
+                middle.x, middle.y);
+  }
+
+  // The grid on occupancy_, with the bumper's walls.
+  void build_grid(int width, int height) {
+    occupancy_ = with_walls_at(occupancy_, width, height, placement_, bumped_);
+    grid_.emplace(occupancy_, width, height, placement_.resolution_m, clearance_m(),
+                  inflation_radius_m_);
   }
 
   // Each cell's cost from the robot, as A* would pay.
@@ -464,7 +489,8 @@ class PlannerNode : public rclcpp::Node {
   tf2_ros::TransformListener tf_listener_;
   std::string map_frame_;
   GridPlacement placement_{0.0, 0.0, 0.05};
-  std::vector<int8_t> occupancy_;  // the map's, specks filled
+  std::vector<int8_t> occupancy_;  // the map's, specks filled, the bumper's walls in
+  std::vector<Point2d> bumped_;    // in the map frame, kept for good
   std::optional<CostGrid> grid_;
   std::optional<Pose2d> goal_;  // until reached, dropped or replaced
   std::vector<Point2d> path_;   // as last sent, to goal_
@@ -474,6 +500,7 @@ class PlannerNode : public rclcpp::Node {
   rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr goal_subscription_;
   rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr reached_subscription_;
   rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr dropped_subscription_;
+  rclcpp::Subscription<geometry_msgs::msg::PolygonStamped>::SharedPtr hit_subscription_;
 };
 
 }  // namespace robot_nav
