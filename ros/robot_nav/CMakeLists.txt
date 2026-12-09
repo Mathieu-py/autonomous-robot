@@ -56,6 +56,7 @@ if(BUILD_TESTING)
   ament_add_gtest(local_planner_test test/local_planner_test.cpp)
   ament_add_gtest(safety_stop_test test/safety_stop_test.cpp)
   ament_add_gtest(bumper_recovery_test test/bumper_recovery_test.cpp)
+  ament_add_gtest(goal_settler_test test/goal_settler_test.cpp)
   ament_add_gtest(velocity_ramp_test test/velocity_ramp_test.cpp)
 endif()
 

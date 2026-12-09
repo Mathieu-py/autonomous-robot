@@ -53,6 +53,9 @@ class PathFollower {
 
   bool is_stopped() const { return phase_ == Phase::kStopped; }
 
+  // The path's last pose; only while there is a path.
+  const Pose2d& goal() const { return path_.back(); }
+
   // Not yet at the goal, where it turns to the goal's heading on the spot.
   bool is_driving() const { return phase_ == Phase::kDriving; }
 

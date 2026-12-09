@@ -95,11 +95,16 @@ def rotation_by(turn_rad):
 
 
 def rigid_fit_m(before, after):
-    """How far the scanner moved between two sets of points of a still room:
-    the shift of the rigid move that best fits before's points onto the walls
-    through after's (2D ICP, point to line)."""
+    """How far the scanner moved between two sets of points of a still room."""
+    return float(np.hypot(*rigid_fit(before, after)[1]))
+
+
+def rigid_fit(before, after, guess_turn_rad=0.0):
+    """The turn (rad) and shift of the rigid move that best fits before's
+    points onto the walls through after's (2D ICP, point to line), starting
+    from guess_turn_rad."""
     after_normals = wall_normals(after)
-    rotation, shift = np.eye(2), np.zeros(2)
+    rotation, shift = rotation_by(guess_turn_rad), np.zeros(2)
     for _ in range(FIT_MAX_ROUNDS):
         moved = before @ rotation.T + shift
         distances, indices = nearest(moved, after)
@@ -113,7 +118,7 @@ def rigid_fit_m(before, after):
         step_m = np.abs(moved @ step_rotation.T + step_shift - moved).max()
         if step_m < FIT_SETTLED_M:
             break
-    return float(np.hypot(*shift))
+    return math.atan2(rotation[1, 0], rotation[0, 0]), shift
 
 
 def moved_m(track, start_s, end_s):
@@ -125,6 +130,15 @@ def moved_m(track, start_s, end_s):
 
 
 def load(bag_path):
+    """read_bag's, after checking each is there."""
+    arrived_s, left_s, scans, odom = read_bag(bag_path)
+    if not arrived_s or not scans or not len(odom):
+        sys.exit(f"No follower arrivals, /scan or odom -> base_link in "
+                 f"{bag_path}")
+    return arrived_s, left_s, scans, odom
+
+
+def read_bag(bag_path):
     """The follower's arrival and departure times, each scan as (stamp,
     points), and odom -> base_link as (stamp, x, y, yaw) rows."""
     arrived_s, left_s, scans, odom = [], [], [], []
@@ -145,10 +159,7 @@ def load(bag_path):
                 arrived_s.append(log_s)
             elif msg.msg.startswith("Following a path"):
                 left_s.append(log_s)
-    if not arrived_s or not scans or not odom:
-        sys.exit(f"No follower arrivals, /scan or odom -> base_link in "
-                 f"{bag_path}")
-    odom = np.array(odom)
+    odom = np.array(odom).reshape(-1, 4)
     return arrived_s, left_s, scans, odom[np.argsort(odom[:, 0], kind="stable")]
 
 

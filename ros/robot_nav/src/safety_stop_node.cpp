@@ -77,7 +77,7 @@ class SafetyStopNode : public rclcpp::Node {
       publish(geometry_msgs::msg::Twist{});
     } else if (must_stop(scan_.points(), command, robot_radius_m_,
                          scan_age_s + kPeriodS)) {
-      // The LiDAR stamps the start of its sweep, so this covers every point.
+      // age_s runs from the sweep's start, so this covers every point.
       RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 1000,
                            "Something too near to stop for: stopping");
       publish(geometry_msgs::msg::Twist{});

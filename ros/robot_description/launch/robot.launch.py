@@ -1,6 +1,7 @@
 """The robot's frames, wheel odometry, two EKFs side by side (robot_localization's
-and ours, which publishes the odom -> base_link transform) and the LiDAR.
-pico_bridge runs separately, as a service. A node that dies restarts."""
+and ours, which publishes the odom -> base_link transform) and the LiDAR, its
+scans re-stamped to when they were taken (tools/scan_restamp.py). pico_bridge
+runs separately, as a service. A node that dies restarts."""
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
 from launch.conditions import IfCondition
@@ -38,5 +39,9 @@ def generate_launch_description():
              name="ekf_filter_node", parameters=[robot_localization_config], **respawn),
         Node(package="robot_ekf", executable="robot_ekf_node", **respawn),
         Node(package="sllidar_ros2", executable="sllidar_node", parameters=[lidar_params],
+             remappings=[("scan", "scan_raw")],
+             condition=IfCondition(LaunchConfiguration("lidar")), **respawn),
+        Node(package="robot_description", executable="scan_restamp.py",
+             parameters=[{"offset_s": 0.08}],
              condition=IfCondition(LaunchConfiguration("lidar")), **respawn),
     ])

@@ -1,10 +1,11 @@
 // Drives /plan's path to cmd_vel_nav, which safety_stop_node guards on its way
 // to /cmd_vel: our pure pursuit from the robot's map pose 20 times a second,
 // ramped within the wheels' limits, and round what /scan shows with the local
-// planner. After a bumper hit it backs up, remembers the spot and goes round
-// it; any other Pico stop drops the path, as does no headway along it for
-// 10 s. Waits while the pose or scan is stale. Quiet once stopped, so teleop
-// can drive; its last zero also clears a Pico stop.
+// planner. At the goal it waits for localization to settle and creeps the
+// last centimetres. After a bumper hit it backs up, remembers the spot and
+// goes round it; any other Pico stop drops the path, as does no headway along
+// it for 10 s. Waits while the pose or scan is stale. Quiet once stopped, so
+// teleop can drive; its last zero also clears a Pico stop.
 
 #include <algorithm>
 #include <chrono>
@@ -19,6 +20,7 @@
 #include "nav_msgs/msg/path.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "robot_nav/bumper_recovery.hpp"
+#include "robot_nav/goal_settler.hpp"
 #include "robot_nav/local_planner.hpp"
 #include "robot_nav/path_follower.hpp"
 #include "robot_nav/scan_in_base.hpp"
@@ -76,6 +78,7 @@ class FollowerNode : public rclcpp::Node {
                        yaw_rad_from(stamped.pose.orientation)});
     }
     forget_obstacles();
+    settler_.finish();
     follower_.follow(std::move(poses));
     if (follower_.is_stopped()) {
       RCLCPP_INFO(get_logger(), "Empty path: stopping");
@@ -95,13 +98,14 @@ class FollowerNode : public rclcpp::Node {
 
   bool is_pico_stopped() const { return pico_stop_reason_ != kNoPicoStop; }
 
-  // No path, and the last command sent was zero.
+  // No path or settling, and the last command sent was zero.
   bool is_quiet() const {
-    return follower_.is_stopped() && ramp_.current() == Velocity{};
+    return follower_.is_stopped() && !settler_.is_active() &&
+           ramp_.current() == Velocity{};
   }
 
   Velocity target_velocity() {
-    if (follower_.is_stopped()) {
+    if (follower_.is_stopped() && !settler_.is_active()) {
       return {};
     }
     const std::optional<Pose2d> robot = robot_pose();
@@ -115,6 +119,9 @@ class FollowerNode : public rclcpp::Node {
     if (!robot) {
       return {};
     }
+    if (settler_.is_active()) {
+      return settling_velocity(*robot);
+    }
     if (scan_.age_s() > kMaxAgeS) {
       RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000,
                            "No recent scan: waiting");
@@ -122,13 +129,29 @@ class FollowerNode : public rclcpp::Node {
     }
     const Velocity preferred = follower_.velocity_from(*robot, ramp_.current().turn_radps);
     if (follower_.is_stopped()) {
-      RCLCPP_INFO(get_logger(), "At the goal");
+      settler_.start(follower_.goal());
       return {};
     }
     if (!follower_.is_driving()) {
       return preferred;  // turning to the goal's heading, on the spot
     }
     return avoiding_velocity(*robot, preferred);
+  }
+
+  // Still while localization settles, then creeping straight to the goal.
+  Velocity settling_velocity(const Pose2d& robot) {
+    const bool was_creeping = settler_.is_creeping();
+    const Velocity command = settler_.velocity(robot, kPeriodS);
+    const Point2d goal = settler_.goal_from(robot);
+    if (!was_creeping && settler_.is_creeping()) {
+      RCLCPP_INFO(get_logger(), "Settled with the goal %+.1f cm ahead: creeping to it",
+                  100.0 * goal.x_m);
+    }
+    if (!settler_.is_active()) {
+      RCLCPP_INFO(get_logger(), "At the goal, now %+.1f cm ahead and %+.1f cm left",
+                  100.0 * goal.x_m, 100.0 * goal.y_m);
+    }
+    return command;
   }
 
   // A bumper hit backs up, then sends zero, which clears the Pico's stop once
@@ -226,10 +249,13 @@ class FollowerNode : public rclcpp::Node {
       return std::nullopt;
     }
     try {
-      const auto then = tf_buffer_.lookupTransform(odom_frame_, base_frame_,
-                                                   rclcpp::Time(*scan_.stamp()));
       const auto now = tf_buffer_.lookupTransform(odom_frame_, base_frame_,
                                                   tf2::TimePointZero);
+      // Stamped mid-sweep, a scan can be newer than the odometry.
+      const rclcpp::Time scan_time(*scan_.stamp());
+      const auto then = scan_time > rclcpp::Time(now.header.stamp)
+                            ? now
+                            : tf_buffer_.lookupTransform(odom_frame_, base_frame_, scan_time);
       const Pose2d then_pose{then.transform.translation.x, then.transform.translation.y,
                              yaw_rad_from(then.transform.rotation)};
       const Point2d now_in_then = point_relative_to(
@@ -246,6 +272,7 @@ class FollowerNode : public rclcpp::Node {
   void drop_path() {
     follower_.follow({});
     forget_obstacles();
+    settler_.finish();
   }
 
   void forget_obstacles() {
@@ -293,6 +320,7 @@ class FollowerNode : public rclcpp::Node {
   PathFollower follower_;
   VelocityRamp ramp_;
   BumperRecovery recovery_;
+  GoalSettler settler_;
   std::vector<Point2d> remembered_;  // bumper hits, in the map frame
   size_t furthest_index_ = 0;  // along the path
   double blocked_s_ = 0.0;     // since it last got further
