@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <cstdlib>
 #include <ostream>
 #include <vector>
@@ -43,6 +44,16 @@ int row_where_crossing(const Path& path, int col) {
     }
   }
   return -1;
+}
+
+// What A* pays along a path, as it counts it.
+double cost_along(const CostGrid& grid, const Path& path) {
+  double cost = 0.0;
+  for (size_t i = 1; i < path.size(); ++i) {
+    cost += std::hypot(path[i].col - path[i - 1].col, path[i].row - path[i - 1].row) *
+            grid.resolution_m() * grid.cost_per_m(path[i]);
+  }
+  return cost;
 }
 
 // A full-height wall down the middle column, open on gap_rows rows.
@@ -168,4 +179,35 @@ TEST(AStar, KeepsToTheMiddleOfACorridor) {
   const Path path = AStar(grid).plan({2, 3}, {37, 3});
   ASSERT_FALSE(path.empty());
   EXPECT_EQ(row_where_crossing(path, 20), 5);
+}
+
+TEST(AStar, CostsFromTheStartWhatItsPathsCost) {
+  const CostGrid grid = grid_from(wall_with_gap(6));
+  const std::vector<double> costs = AStar(grid).costs_from({3, 10});
+  for (const Cell goal : {Cell{17, 10}, Cell{17, 3}, Cell{5, 16}}) {
+    const Path path = AStar(grid).plan({3, 10}, goal);
+    ASSERT_FALSE(path.empty());
+    EXPECT_NEAR(costs[grid.index(goal)], cost_along(grid, path), 1e-9);
+  }
+  EXPECT_EQ(costs[grid.index({3, 10})], 0.0);
+}
+
+TEST(AStar, CostsNothingItCantReach) {
+  const CostGrid grid = grid_from(wall_with_gap(4));  // too narrow
+  const std::vector<double> costs = AStar(grid).costs_from({3, 10});
+  EXPECT_TRUE(std::isinf(costs[grid.index({17, 10})]));
+  EXPECT_TRUE(std::isinf(costs[grid.index({10, 0})]));  // the wall
+  EXPECT_TRUE(std::isfinite(costs[grid.index({7, 10})]));
+}
+
+TEST(AStar, CostsFromAStartWithinTheRobotsRadiusOfAWall) {
+  Drawing rows = open_drawing(30, 15);
+  for (int col = 0; col < 30; ++col) {
+    draw(rows, {col, 0}, '#');
+  }
+  const CostGrid grid = grid_from(rows);
+  ASSERT_FALSE(grid.is_passable({5, 1}));
+  const std::vector<double> costs = AStar(grid).costs_from({5, 1});
+  EXPECT_TRUE(std::isfinite(costs[grid.index({25, 10})]));
+  EXPECT_TRUE(std::isinf(costs[grid.index({25, 1})]));  // can't climb back in
 }

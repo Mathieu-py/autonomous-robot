@@ -80,10 +80,24 @@ Before the robot drove, both stacks ran in the loopback simulator on the room's 
 
 ## Not done yet
 
-- **Replanning round what it finds.** Our stack steers round obstacles along its plan, but never plans again, so a way that's shut ends in `Blocked`. That belongs to milestone 6, with the live map.
 - **A wider remembered bump.** After a hit, the robot remembers a strip about 19 cm wide in front of it, so a wider low object can block it again. Possibly why one tour on 6 December gave up after a hit.
-- **The last 3 cm.** By hand, the robot ends about 3 cm ahead of the mark each time, the same each tour, so it's a fixed offset in localization, under a map cell, rather than noise.
+- **Goal 2's way round the globe.** On 11 of the 22 tours from 7 to 9 December, the path to goal 2 went south of the globe's stand, about 0.6 m further. The stand is on the planner's map through localization's live scans, and A* costs the gap north of it, beside the couch, about the same as the way round, so where the stand's cells fall decides it, and a new map can flip it mid-goal.
+- **The last 2 cm.** By hand, the robot ends 1.5–2 cm right of the mark on every tour, which is localization's on this map; the creep at the goal only moves it along its heading.
 - **A standing robot's heading** creeps by up to 0.6° while our EKF learns the gyro's offset, until localization's next match takes it up.
-- **The planner's first path can be lost.** In the simulator, the planner sometimes published its first path before the follower had subscribed, and the follower never got it.
 - **Teleop through our safety stop stutters.** A held key repeats only after about half a second, and the safety stop zeroes the wheels 0.2 s after the last command. Driving by the follower, at 20 commands a second, never does.
 - **Nav2 untuned.** Its failures at the gaps are results for the yardstick, not fixed.
+
+## Changed after the milestone
+
+**The last 3 cm** (9 December 2026). The robot ended about 3 cm ahead of the mark, by hand, while localization put it within 0.5 cm. Two things in localization made it:
+
+- **Scans stamped early.** The LiDAR's driver stamps a scan when it starts waiting for the sweep, about 80 ms before it's taken, so SLAM Toolbox placed each scan where the robot had been 80 ms before. [scan_restamp.py](../tools/scan_restamp.py) now republishes the scans stamped 80 ms later, about mid-sweep, and [scan_lag.py](../tools/scan_lag.py) measures what's left on a recording: 75–85 ms before, −5 to +5 ms after ([pi-setup section 9](pi-setup.md#9-the-lidar)).
+- **No scan matched standing still.** Localization matched a scan only every 20 cm or 11° of travel, so its pose at a goal rested on a scan taken driving in. It now matches one every 0.5 s, standing still too. Replayed offline, that alone moved 8 December's end poses 2.0–2.4 cm forward.
+
+The follower now settles at each goal: once turned to the heading, it waits 1 s for a scan taken standing still, and if the goal is then 1–5 cm ahead or behind, creeps straight to it once, at 5 cm/s ([goal_settler.hpp](../ros/robot_nav/include/robot_nav/goal_settler.hpp)). On 9 December's three tours it ended 0–0.5 cm forward of the mark, against 2.5–3 cm, and 1.5–2 cm right, which the creep along the heading can't take up.
+
+**Stopping the turn in time** (9 December 2026). On run 01, a localization correction brought goal 1 within reach while pure pursuit turned at full rate toward it; the follower stopped commanding the turn there, and the ramp's stop carried it 11.8° past the heading. It now stops only once its turn is slow enough that the ramp's stop ends within the heading too.
+
+**Braking for the goal** (9 December 2026, not yet tried on the robot). The follower slowed over the last 0.4 m to each goal, down to 0.05 m/s, which took 5–9 s a goal. It now goes no faster than it can stop from by the goal, braking at 0.4 m/s² after its 90 ms lag, so it keeps 0.2 m/s until about 7 cm out. Avoidance then rejected its own path near goal 2, where the 2 s rollouts ran on past the goal toward the wall, so rollouts now stop at the goal. In the simulator, the room's three goals took 20.0, 21.4 and 13.4 s, against 24.4, 24.6 and 15.5 s, each within 0.6 cm; the box tour 96.1 s against 102.7 s.
+
+**Replanning, and the first path** (9 December 2026, [milestone 6](milestone-6.md)). On each new map the planner now plans again from the robot, and sends the new path if the old one is now shut, or the new one costs at least 0.5 less (about 0.5 m of open floor), so a way that something now blocks is planned round once localization's `/map` shows it. A new path to the same goal keeps the follower's bumper hits and its time without headway. `/plan` is latched, so the first path is no longer lost when the follower starts late.

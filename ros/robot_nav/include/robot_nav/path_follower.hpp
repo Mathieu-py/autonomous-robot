@@ -13,8 +13,8 @@
 
 // Pure pursuit along a path to its last pose, with nav2.yaml's Regulated Pure
 // Pursuit settings: turns on the spot to face the path, steers toward a point
-// a lookahead ahead on it, slows on sharp turns and near the goal, then turns
-// to the goal's heading. Turn rates stay within kTurnRadps, as on the spot:
+// a lookahead ahead on it, slows on sharp turns and brakes for the goal, then
+// turns to the goal's heading. Turn rates stay within kTurnRadps, as on the spot:
 // 0.2 + 1.0 x 0.085 = 0.29 <= 0.46 m/s, robot.yaml's wheel limit. No ROS.
 namespace robot_nav {
 
@@ -25,8 +25,9 @@ class PathFollower {
   // Turns tighter than this radius are slower, down to kMinTurningSpeedMps.
   static constexpr double kSlowTurnRadiusM = 0.5;
   static constexpr double kMinTurningSpeedMps = 0.1;
-  // Nearer the goal than this is slower, down to kMinApproachSpeedMps.
-  static constexpr double kApproachM = 0.4;
+  // Near the goal, no faster than it can stop from by the goal, braking a
+  // little under the ramp's limit, down to kMinApproachSpeedMps.
+  static constexpr double kBrakingMps2 = 0.8 * VelocityRamp::kAccelMps2;
   static constexpr double kMinApproachSpeedMps = 0.05;
   // Facing further from the path than this, it turns on the spot.
   static constexpr double kTurnOnTheSpotRad = 0.785;
@@ -59,9 +60,15 @@ class PathFollower {
   // Not yet at the goal, where it turns to the goal's heading on the spot.
   bool is_driving() const { return phase_ == Phase::kDriving; }
 
-  // How far along the path the robot has come, as velocity_from last found
-  // it: the closest path point's index, which never goes back.
-  size_t closest_index() const { return closest_index_; }
+  // From the robot to the closest point, as velocity_from last found it,
+  // then along the path to the goal. The closest point never goes back.
+  double remaining_m(const Pose2d& robot) const {
+    double length_m = distance_m(robot, path_[closest_index_]);
+    for (size_t i = closest_index_ + 1; i < path_.size(); ++i) {
+      length_m += distance_m(path_[i - 1], path_[i]);
+    }
+    return length_m;
+  }
 
   // velocity_from's slow-down near the goal: the local planner's top speed.
   double approach_speed_mps(const Pose2d& robot) const {
@@ -134,7 +141,7 @@ class PathFollower {
       phase_ = Phase::kDriving;
     }
     if (phase_ == Phase::kTurningToGoalHeading &&
-        std::abs(goal_heading_error_rad(robot)) < kGoalYawToleranceRad) {
+        is_facing_goal_heading(robot, sent_turn_radps)) {
       phase_ = Phase::kStopped;
     }
     switch (phase_) {
@@ -193,13 +200,17 @@ class PathFollower {
     if (sharpness > 1.0) {
       speed_mps = std::max(kMinTurningSpeedMps, speed_mps / sharpness);
     }
-    if (goal_distance_m < kApproachM) {
-      speed_mps = std::min(
-          speed_mps, std::max(kMinApproachSpeedMps,
-                              kCruiseSpeedMps * goal_distance_m / kApproachM));
-    }
+    speed_mps = std::min(speed_mps, std::max(kMinApproachSpeedMps,
+                                             stoppable_speed_mps(goal_distance_m)));
     // Near the goal the arc can tighten past turning at kTurnRadps.
     return std::min(speed_mps, kTurnRadps / std::abs(curvature));
+  }
+
+  // The speed it can stop from within distance_m, after the drive's lag:
+  // v x lag + v^2 / (2 x braking) = distance.
+  static double stoppable_speed_mps(double distance_m) {
+    return kBrakingMps2 * (std::sqrt(kDriveLagS * kDriveLagS + 2.0 * distance_m / kBrakingMps2) -
+                           kDriveLagS);
   }
 
   // Beside or behind it, driving on would only circle back for it.
@@ -222,6 +233,18 @@ class PathFollower {
     const double braking_radps2 = 0.8 * VelocityRamp::kTurnAccelRadps2;
     const double stoppable_radps = std::sqrt(2.0 * braking_radps2 * std::abs(angle_rad));
     return {0.0, std::copysign(std::min(kTurnRadps, stoppable_radps), angle_rad)};
+  }
+
+  // Facing the goal's heading, and turning slowly enough that the ramp's stop
+  // ends there too: a pose correction can bring the goal within reach while
+  // pure pursuit turns at full rate toward it (9 December 2026: 12 degrees
+  // past).
+  bool is_facing_goal_heading(const Pose2d& robot, double sent_turn_radps) const {
+    const double stopping_turn_rad = sent_turn_radps * std::abs(sent_turn_radps) /
+                                     (2.0 * VelocityRamp::kTurnAccelRadps2);
+    const double error_rad = goal_heading_error_rad(robot);
+    return std::abs(error_rad) < kGoalYawToleranceRad &&
+           std::abs(error_rad - stopping_turn_rad) < kGoalYawToleranceRad;
   }
 
   double goal_heading_error_rad(const Pose2d& robot) const {

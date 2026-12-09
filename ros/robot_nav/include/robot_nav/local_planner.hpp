@@ -201,14 +201,16 @@ class LocalPlanner {
       : robot_radius_m_(robot_radius_m), max_turn_radps_(max_turn_radps) {}
 
   // preferred: pure pursuit's command while the path ahead is clear, and
-  // path_ahead the path it follows. Zero only if no candidate is clear,
+  // path_ahead the path it follows. Trajectories stop goal_distance_m along,
+  // as the robot stops at the goal. Zero only if no candidate is clear,
   // turning on the spot included.
   Velocity choose(const Velocity& current, const std::optional<Velocity>& preferred,
                   const std::vector<Point2d>& path_ahead, const Point2d& target,
-                  const std::vector<Point2d>& obstacles, double max_speed_mps) const {
+                  const std::vector<Point2d>& obstacles, double max_speed_mps,
+                  double goal_distance_m = std::numeric_limits<double>::infinity()) const {
     const std::vector<Point2d> near = within_reach(obstacles, current, max_speed_mps);
-    if (preferred &&
-        keeps(trajectory(current, *preferred), near, room_to_keep_m(path_ahead, obstacles))) {
+    if (preferred && keeps(trajectory(current, *preferred, goal_distance_m), near,
+                           room_to_keep_m(path_ahead, obstacles))) {
       return *preferred;
     }
     const DistanceField field(obstacles, target, robot_radius_m_ + kMarginM,
@@ -221,7 +223,7 @@ class LocalPlanner {
         const Velocity candidate{
             max_speed_mps * i / (kSpeedSamples - 1),
             max_turn_radps_ * (2.0 * j / (kTurnSamples - 1) - 1.0)};
-        const std::vector<Pose2d> poses = trajectory(current, candidate);
+        const std::vector<Pose2d> poses = trajectory(current, candidate, goal_distance_m);
         if (!keeps(poses, near, kMarginM - kApproachSlackM)) {
           continue;
         }
@@ -247,17 +249,24 @@ class LocalPlanner {
   }
 
  private:
-  // Poses after each step, from the robot at the origin facing +x.
-  static std::vector<Pose2d> trajectory(const Velocity& current,
-                                        const Velocity& command) {
+  // Poses after each step, from the robot at the origin facing +x, going no
+  // further once it has driven max_travel_m.
+  static std::vector<Pose2d> trajectory(
+      const Velocity& current, const Velocity& command,
+      double max_travel_m = std::numeric_limits<double>::infinity()) {
     VelocityRamp ramp(current);
     Pose2d pose{0.0, 0.0, 0.0};
     std::vector<Pose2d> poses;
+    double travelled_m = 0.0;
     const int steps = static_cast<int>(std::lround(kHorizonS / kStepS));
     for (int i = 0; i < steps; ++i) {
       const Velocity v = ramp.step_toward(command, kStepS);
-      pose.x_m += v.speed_mps * std::cos(pose.yaw_rad) * kStepS;
-      pose.y_m += v.speed_mps * std::sin(pose.yaw_rad) * kStepS;
+      const double step_m =
+          std::min(std::abs(v.speed_mps) * kStepS, std::max(0.0, max_travel_m - travelled_m));
+      travelled_m += step_m;
+      const double forward_m = std::copysign(step_m, v.speed_mps);
+      pose.x_m += forward_m * std::cos(pose.yaw_rad);
+      pose.y_m += forward_m * std::sin(pose.yaw_rad);
       pose.yaw_rad += v.turn_radps * kStepS;
       poses.push_back(pose);
     }

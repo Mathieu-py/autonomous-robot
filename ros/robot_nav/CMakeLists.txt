@@ -19,13 +19,16 @@ find_package(rclcpp REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(tf2_ros REQUIRED)
+find_package(visualization_msgs REQUIRED)
 
 add_executable(planner_node src/planner_node.cpp)
 target_link_libraries(planner_node PRIVATE
   rclcpp::rclcpp
   tf2_ros::tf2_ros
   ${geometry_msgs_TARGETS}
-  ${nav_msgs_TARGETS})
+  ${nav_msgs_TARGETS}
+  ${sensor_msgs_TARGETS}
+  ${visualization_msgs_TARGETS})
 
 add_executable(follower_node src/follower_node.cpp)
 target_link_libraries(follower_node PRIVATE
@@ -52,6 +55,8 @@ if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(cost_grid_test test/cost_grid_test.cpp)
   ament_add_gtest(a_star_test test/a_star_test.cpp)
+  ament_add_gtest(frontiers_test test/frontiers_test.cpp)
+  ament_add_gtest(explorer_test test/explorer_test.cpp)
   ament_add_gtest(path_follower_test test/path_follower_test.cpp)
   ament_add_gtest(local_planner_test test/local_planner_test.cpp)
   ament_add_gtest(safety_stop_test test/safety_stop_test.cpp)

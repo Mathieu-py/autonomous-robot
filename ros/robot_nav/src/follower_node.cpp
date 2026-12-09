@@ -4,17 +4,22 @@
 // planner. At the goal it waits for localization to settle and creeps the
 // last centimetres. After a bumper hit it backs up, remembers the spot and
 // goes round it; any other Pico stop drops the path, as does no headway along
-// it for 10 s. Waits while the pose or scan is stale. Quiet once stopped, so
+// it for 10 s. Reports each goal it reaches or drops on goal_reached or
+// goal_dropped; a new path to the same goal is a replan, which keeps what it
+// remembers. Waits while the pose or scan is stale. Quiet once stopped, so
 // teleop can drive; its last zero also clears a Pico stop.
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <string>
 #include <vector>
 
+#include "geometry_msgs/msg/pose_stamped.hpp"
 #include "geometry_msgs/msg/transform_stamped.hpp"
 #include "geometry_msgs/msg/twist.hpp"
 #include "nav_msgs/msg/path.hpp"
@@ -45,8 +50,12 @@ class FollowerNode : public rclcpp::Node {
         local_planner_(robot_radius_m_, PathFollower::kTurnRadps) {
     velocity_publisher_ =
         create_publisher<geometry_msgs::msg::Twist>("cmd_vel_nav", 10);
+    reached_publisher_ = create_publisher<geometry_msgs::msg::PoseStamped>("goal_reached", 10);
+    dropped_publisher_ = create_publisher<geometry_msgs::msg::PoseStamped>("goal_dropped", 10);
+    // Latched, as the planner publishes it: the current path, even if it came first.
     path_subscription_ = create_subscription<nav_msgs::msg::Path>(
-        "plan", 1, [this](const nav_msgs::msg::Path& msg) { on_path(msg); });
+        "plan", rclcpp::QoS(1).transient_local(),
+        [this](const nav_msgs::msg::Path& msg) { on_path(msg); });
     scan_subscription_ = create_subscription<sensor_msgs::msg::LaserScan>(
         "scan", rclcpp::SensorDataQoS(),
         [this](const sensor_msgs::msg::LaserScan& msg) { scan_.update(msg); });
@@ -68,7 +77,12 @@ class FollowerNode : public rclcpp::Node {
   // Further than this can't matter within the local planner's horizon.
   static constexpr double kObstacleRangeM = 1.5;
   static constexpr double kAvoidAheadM = 1.0;
+  // Headway: what's left of the path this much shorter than at best so far.
+  static constexpr double kHeadwayM = 0.05;
   static constexpr double kBlockedS = 10.0;
+  // A path ending this near the goal, and facing the same way, is a replan.
+  static constexpr double kSameGoalM = 0.02;
+  static constexpr double kSameGoalRad = 0.02;
 
   void on_path(const nav_msgs::msg::Path& path) {
     map_frame_ = path.header.frame_id;
@@ -77,15 +91,44 @@ class FollowerNode : public rclcpp::Node {
       poses.push_back({stamped.pose.position.x, stamped.pose.position.y,
                        yaw_rad_from(stamped.pose.orientation)});
     }
+    if (is_replan(poses)) {
+      follow_replan(std::move(poses));
+      return;
+    }
     forget_obstacles();
     settler_.finish();
     follower_.follow(std::move(poses));
     if (follower_.is_stopped()) {
+      goal_.reset();
       RCLCPP_INFO(get_logger(), "Empty path: stopping");
     } else {
+      goal_ = follower_.goal();
       RCLCPP_INFO(get_logger(), "Following a path of %zu poses",
                   path.poses.size());
     }
+  }
+
+  bool is_replan(const std::vector<Pose2d>& poses) const {
+    if (!goal_ || poses.empty()) {
+      return false;
+    }
+    const Pose2d& end = poses.back();
+    return std::hypot(end.x_m - goal_->x_m, end.y_m - goal_->y_m) < kSameGoalM &&
+           std::abs(std::remainder(end.yaw_rad - goal_->yaw_rad, 2.0 * std::numbers::pi)) <
+               kSameGoalRad;
+  }
+
+  // Keeps the bumper hits, any back-up under way and the time without
+  // headway, so replans can't hide being stuck.
+  void follow_replan(std::vector<Pose2d> poses) {
+    if (settler_.is_active()) {
+      return;  // already there
+    }
+    follower_.follow(std::move(poses));
+    if (const std::optional<Pose2d> robot = robot_pose()) {
+      best_remaining_m_ = follower_.remaining_m(*robot);
+    }
+    RCLCPP_INFO(get_logger(), "Replanned to the same goal");
   }
 
   void on_tick() {
@@ -150,6 +193,7 @@ class FollowerNode : public rclcpp::Node {
     if (!settler_.is_active()) {
       RCLCPP_INFO(get_logger(), "At the goal, now %+.1f cm ahead and %+.1f cm left",
                   100.0 * goal.x_m, 100.0 * goal.y_m);
+      report(*reached_publisher_);
     }
     return command;
   }
@@ -174,6 +218,7 @@ class FollowerNode : public rclcpp::Node {
     RCLCPP_WARN(get_logger(),
                 "The Pico stopped the motors (%s): dropping the path",
                 pico_stop_reason_.c_str());
+    report(*dropped_publisher_);
     drop_path();
     return {};
   }
@@ -204,14 +249,16 @@ class FollowerNode : public rclcpp::Node {
     const Velocity command = local_planner_.choose(
         ramp_.current(), is_path_ahead_clear ? std::optional(preferred) : std::nullopt,
         path_ahead, point_relative_to(robot, {target.x_m, target.y_m}), obstacles,
-        follower_.approach_speed_mps(robot));
+        follower_.approach_speed_mps(robot),
+        std::hypot(follower_.goal().x_m - robot.x_m, follower_.goal().y_m - robot.y_m));
     if (command != preferred) {
       RCLCPP_INFO_THROTTLE(get_logger(), *get_clock(), 2000,
                            "Something in the way: going round it");
     }
     // Standing still, or sliding along something that shuts the path.
-    if (follower_.closest_index() > furthest_index_) {
-      furthest_index_ = follower_.closest_index();
+    const double remaining_m = follower_.remaining_m(robot);
+    if (remaining_m < best_remaining_m_ - kHeadwayM) {
+      best_remaining_m_ = remaining_m;
       blocked_s_ = 0.0;
     } else {
       blocked_s_ += kPeriodS;
@@ -219,6 +266,7 @@ class FollowerNode : public rclcpp::Node {
     if (blocked_s_ > kBlockedS) {
       RCLCPP_WARN(get_logger(),
                   "Blocked: no further along the path for %.0f s, dropping it", kBlockedS);
+      report(*dropped_publisher_);
       drop_path();
       return {};
     }
@@ -271,6 +319,7 @@ class FollowerNode : public rclcpp::Node {
 
   void drop_path() {
     follower_.follow({});
+    goal_.reset();
     forget_obstacles();
     settler_.finish();
   }
@@ -278,8 +327,24 @@ class FollowerNode : public rclcpp::Node {
   void forget_obstacles() {
     remembered_.clear();
     recovery_.finish();
-    furthest_index_ = 0;
+    best_remaining_m_ = std::numeric_limits<double>::infinity();
     blocked_s_ = 0.0;
+  }
+
+  // The goal, on goal_reached or goal_dropped; then there's no goal.
+  void report(rclcpp::Publisher<geometry_msgs::msg::PoseStamped>& publisher) {
+    if (!goal_) {
+      return;
+    }
+    geometry_msgs::msg::PoseStamped goal;
+    goal.header.frame_id = map_frame_;
+    goal.header.stamp = now();
+    goal.pose.position.x = goal_->x_m;
+    goal.pose.position.y = goal_->y_m;
+    goal.pose.orientation.z = std::sin(goal_->yaw_rad / 2.0);
+    goal.pose.orientation.w = std::cos(goal_->yaw_rad / 2.0);
+    publisher.publish(goal);
+    goal_.reset();
   }
 
   // Logs when there's no recent map -> base_link transform.
@@ -321,11 +386,14 @@ class FollowerNode : public rclcpp::Node {
   VelocityRamp ramp_;
   BumperRecovery recovery_;
   GoalSettler settler_;
+  std::optional<Pose2d> goal_;  // until reported, or a new goal comes
   std::vector<Point2d> remembered_;  // bumper hits, in the map frame
-  size_t furthest_index_ = 0;  // along the path
-  double blocked_s_ = 0.0;     // since it last got further
+  double best_remaining_m_ = std::numeric_limits<double>::infinity();
+  double blocked_s_ = 0.0;  // since it last made headway
   std::string pico_stop_reason_ = kNoPicoStop;  // none without pico_bridge
   rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr velocity_publisher_;
+  rclcpp::Publisher<geometry_msgs::msg::PoseStamped>::SharedPtr reached_publisher_;
+  rclcpp::Publisher<geometry_msgs::msg::PoseStamped>::SharedPtr dropped_publisher_;
   rclcpp::Subscription<nav_msgs::msg::Path>::SharedPtr path_subscription_;
   rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr
       scan_subscription_;

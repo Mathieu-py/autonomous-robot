@@ -114,6 +114,16 @@ TEST(LocalPlanner, KeepsPurePursuitsCommandWithNothingInTheWay) {
             preferred);
 }
 
+// Cruising to a goal 10 cm ahead, with a wall 20 cm past it: it brakes for
+// the goal, so its command goes through.
+TEST(LocalPlanner, KeepsPurePursuitsCommandToAGoalShortOfAWall) {
+  const std::vector<Point2d> wall = wall_ahead(0.1 + 0.2 + kRobotRadiusM);
+  EXPECT_NE(kPlanner.choose(kCruising, kCruising, {}, {0.1, 0.0}, wall, kCruiseSpeedMps),
+            kCruising);
+  EXPECT_EQ(kPlanner.choose(kCruising, kCruising, {}, {0.1, 0.0}, wall, kCruiseSpeedMps, 0.1),
+            kCruising);
+}
+
 TEST(LocalPlanner, KeepsPurePursuitsCommandPastAWallBeside) {
   std::vector<Point2d> wall;
   for (double x = -0.5; x <= 1.5; x += 0.02) {

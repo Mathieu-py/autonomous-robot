@@ -29,7 +29,7 @@ slam_toolbox:
     debug_logging: false
     throttle_scans: 1
     transform_publish_period: 0.02 #if 0 never publishes odometry
-    map_update_interval: 5.0
+    map_update_interval: 2.0  # ours: exploring replans on each map
     resolution: 0.05
     restamp_tf: false
     min_laser_range: 0.0 #for rastering images
@@ -43,8 +43,10 @@ slam_toolbox:
     # General Parameters
     use_scan_matching: true
     use_scan_barycenter: true
-    minimum_travel_distance: 0.5
-    minimum_travel_heading: 0.5
+    # ours: a scan every 25 cm or 14 degrees, as the explorer's turns on the
+    # spot and short goals need
+    minimum_travel_distance: 0.25
+    minimum_travel_heading: 0.25
     check_min_dist_and_heading_precisely: false
     scan_buffer_size: 10
     scan_buffer_maximum_scan_distance: 10.0
@@ -60,7 +62,7 @@ slam_toolbox:
     # Correlation Parameters - Correlation Parameters
     correlation_search_space_dimension: 0.5
     correlation_search_space_resolution: 0.01
-    correlation_search_space_smear_deviation: 0.1 
+    correlation_search_space_smear_deviation: 0.03  # ours: as localization.yaml
 
     # Correlation Parameters - Loop Closure Parameters
     loop_search_space_dimension: 8.0

@@ -3,7 +3,7 @@
 <package format="3">
   <name>robot_nav</name>
   <version>0.1.0</version>
-  <description>Our own navigation: an A* planner on the saved map that keeps the robot's radius and a 3 cm margin clear of walls, from the robot's map pose to each /goal_pose to /plan; a pure-pursuit follower from /plan to cmd_vel_nav that goes round what /scan sees and backs off bumper hits; and a safety stop from cmd_vel_nav to /cmd_vel that stops for anything the robot could not stop short of.</description>
+  <description>Our own navigation: an A* planner on the map that keeps the robot's radius and a 3 cm margin clear of walls, from the robot's map pose to each /goal_pose to /plan, replanning as the map changes, and choosing frontiers to explore when asked; a pure-pursuit follower from /plan to cmd_vel_nav that goes round what /scan sees and backs off bumper hits; and a safety stop from cmd_vel_nav to /cmd_vel that stops for anything the robot could not stop short of.</description>
   <maintainer email="mathieu.sevestre@gmail.com">Mathieu Sevestre</maintainer>
   <license>MIT</license>
 
@@ -16,6 +16,7 @@
   <depend>sensor_msgs</depend>
   <depend>std_msgs</depend>
   <depend>tf2_ros</depend>
+  <depend>visualization_msgs</depend>
 
   <test_depend>ament_cmake_gtest</test_depend>
 

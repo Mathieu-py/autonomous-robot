@@ -21,16 +21,20 @@ inline void draw(Drawing& rows, robot_nav::Cell cell, char mark) {
   rows[rows.size() - 1 - cell.row][cell.col] = mark;
 }
 
-// '#' a wall, '?' unmapped, anything else free.
-inline robot_nav::CostGrid grid_from(
-    const Drawing& rows, double robot_radius_m = kRobotRadiusM,
-    double inflation_radius_m = kInflationRadiusM) {
+// '#' a wall, '?' unmapped, anything else free; as OccupancyGrid's data.
+inline std::vector<int8_t> occupancy_from(const Drawing& rows) {
   std::vector<int8_t> occupancy;
   for (auto row = rows.rbegin(); row != rows.rend(); ++row) {
     for (const char mark : *row) {
       occupancy.push_back(mark == '#' ? 100 : mark == '?' ? -1 : 0);
     }
   }
-  return robot_nav::CostGrid(occupancy, rows.front().size(), rows.size(),
+  return occupancy;
+}
+
+inline robot_nav::CostGrid grid_from(
+    const Drawing& rows, double robot_radius_m = kRobotRadiusM,
+    double inflation_radius_m = kInflationRadiusM) {
+  return robot_nav::CostGrid(occupancy_from(rows), rows.front().size(), rows.size(),
                              kResolutionM, robot_radius_m, inflation_radius_m);
 }

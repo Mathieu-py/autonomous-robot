@@ -14,7 +14,7 @@
 
 // A*: the cheapest path between two cells of a CostGrid, through passable
 // cells, stepping to any of the 8 neighbours but never cutting the corner of
-// an impassable cell. No ROS.
+// an impassable cell; and the cheapest cost to every cell it can reach. No ROS.
 namespace robot_nav {
 
 class AStar {
@@ -50,10 +50,7 @@ class AStar {
         if (!can_step(cell, next)) {
           continue;
         }
-        const double step_m =
-            std::hypot(step.col, step.row) * grid_.resolution_m();
-        const double cost =
-            cost_from_start[current] + step_m * grid_.cost_per_m(next);
+        const double cost = cost_from_start[current] + step_cost(cell, next);
         if (cost < cost_from_start[grid_.index(next)]) {
           cost_from_start[grid_.index(next)] = cost;
           came_from[grid_.index(next)] = current;
@@ -62,6 +59,38 @@ class AStar {
       }
     }
     return {};
+  }
+
+  // Each cell's cost from start by the cheapest path plan would find, by
+  // index; infinite where none reaches.
+  std::vector<double> costs_from(Cell start) const {
+    std::vector<double> costs(grid_.width() * grid_.height(),
+                              std::numeric_limits<double>::infinity());
+    using Candidate = std::pair<double, int>;  // cost, index
+    std::priority_queue<Candidate, std::vector<Candidate>, std::greater<>>
+        candidates;
+    costs[grid_.index(start)] = 0.0;
+    candidates.push({0.0, grid_.index(start)});
+    while (!candidates.empty()) {
+      const auto [cost, current] = candidates.top();
+      candidates.pop();
+      if (cost > costs[current]) {
+        continue;  // queued again since, more cheaply
+      }
+      const Cell cell = grid_.cell(current);
+      for (const Cell step : kSteps) {
+        const Cell next{cell.col + step.col, cell.row + step.row};
+        if (!can_step(cell, next)) {
+          continue;
+        }
+        const double next_cost = cost + step_cost(cell, next);
+        if (next_cost < costs[grid_.index(next)]) {
+          costs[grid_.index(next)] = next_cost;
+          candidates.push({next_cost, grid_.index(next)});
+        }
+      }
+    }
+    return costs;
   }
 
  private:
@@ -82,6 +111,11 @@ class AStar {
     }
     return is_open(to) && (is_straight || (is_open({to.col, from.row}) &&
                                            is_open({from.col, to.row})));
+  }
+
+  double step_cost(Cell from, Cell to) const {
+    return std::hypot(to.col - from.col, to.row - from.row) *
+           grid_.resolution_m() * grid_.cost_per_m(to);
   }
 
   bool is_wall(Cell cell) const { return grid_.wall_distance_m(cell) == 0.0; }
