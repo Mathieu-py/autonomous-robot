@@ -206,16 +206,17 @@ class FollowerNode : public rclcpp::Node {
   // the bumper is free. Any other stop, or a bumper still pressed after that,
   // drops the path; its zero clears the stop once its cause has gone.
   Velocity pico_stopped_velocity(const std::optional<Pose2d>& robot) {
-    if (pico_stop_reason_ == kBumperStop && robot && !recovery_.has_given_up()) {
+    const std::optional<Pose2d> odometry = odometry_pose();
+    if (pico_stop_reason_ == kBumperStop && robot && odometry && !recovery_.has_given_up()) {
       if (!recovery_.is_active()) {
-        recovery_.start(*robot);
+        recovery_.start(*robot, *odometry);
         ramp_ = VelocityRamp();  // the Pico has the wheels still, not mid-turn
         const std::vector<Point2d> hit = recovery_.hit_points();
         remembered_.insert(remembered_.end(), hit.begin(), hit.end());
         publish_hit(hit);
         RCLCPP_WARN(get_logger(), "Bumper hit: backing up to go round it");
       }
-      const Velocity backing = recovery_.velocity(*robot, kPeriodS);
+      const Velocity backing = recovery_.velocity(*odometry, kPeriodS);
       if (!recovery_.has_given_up()) {
         return backing;
       }
@@ -297,6 +298,20 @@ class FollowerNode : public rclcpp::Node {
   // Where the robot is now, in base_link as it was when the scan began: by
   // odometry, smooth where the map pose jumps. At 0.2 m/s a scan up to 0.15 s
   // old is otherwise up to 3 cm out.
+  // Smooth, unlike the map pose, which jumps as SLAM or localization corrects it.
+  std::optional<Pose2d> odometry_pose() {
+    try {
+      const auto robot = tf_buffer_.lookupTransform(odom_frame_, base_frame_,
+                                                    tf2::TimePointZero);
+      return Pose2d{robot.transform.translation.x, robot.transform.translation.y,
+                    yaw_rad_from(robot.transform.rotation)};
+    } catch (const tf2::TransformException& e) {
+      RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000, "No odometry pose: %s",
+                           e.what());
+      return std::nullopt;
+    }
+  }
+
   std::optional<Pose2d> moved_since_scan() {
     if (!scan_.stamp()) {
       return std::nullopt;

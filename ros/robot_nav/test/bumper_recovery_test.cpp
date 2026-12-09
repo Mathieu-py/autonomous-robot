@@ -13,6 +13,8 @@ namespace {
 
 constexpr double kPeriodS = 0.05;
 constexpr Pose2d kHitPose{1.0, 2.0, std::numbers::pi / 2};
+// A tick of backing up, at kBackUpSpeedMps.
+constexpr double kStepM = BumperRecovery::kBackUpSpeedMps * kPeriodS;
 
 // Moves the robot exactly as commanded, for the given periods.
 Velocity drive(BumperRecovery& recovery, Pose2d& robot, int periods) {
@@ -33,7 +35,7 @@ double distance_m(const Pose2d& a, const Pose2d& b) {
 
 TEST(BumperRecovery, BacksStraightUpSlowly) {
   BumperRecovery recovery;
-  recovery.start(kHitPose);
+  recovery.start(kHitPose, kHitPose);
   Pose2d robot = kHitPose;
   const Velocity command = drive(recovery, robot, 1);
   EXPECT_DOUBLE_EQ(command.speed_mps, -BumperRecovery::kBackUpSpeedMps);
@@ -41,21 +43,33 @@ TEST(BumperRecovery, BacksStraightUpSlowly) {
   EXPECT_LT(robot.y_m, kHitPose.y_m);  // facing +y, so backing goes -y
 }
 
-TEST(BumperRecovery, StopsTenCentimetresBack) {
+TEST(BumperRecovery, StopsTwentyCentimetresBack) {
   BumperRecovery recovery;
-  recovery.start(kHitPose);
+  recovery.start(kHitPose, kHitPose);
   Pose2d robot = kHitPose;
-  const Velocity command = drive(recovery, robot, 40);
+  const Velocity command = drive(recovery, robot, 60);
   EXPECT_EQ(command, Velocity{});
-  EXPECT_NEAR(distance_m(robot, kHitPose), BumperRecovery::kBackUpM, 0.005);
+  EXPECT_NEAR(distance_m(robot, kHitPose), BumperRecovery::kBackUpM, kStepM);
   EXPECT_TRUE(recovery.is_active());  // waiting for the Pico to clear
 }
 
-TEST(BumperRecovery, StopsBackingUpAfterThreeSecondsIfStuck) {
+// Odometry is all it goes by: a map pose corrected mid-back-up can't end it.
+TEST(BumperRecovery, MeasuresHowFarItsBackedByOdometry) {
   BumperRecovery recovery;
-  recovery.start(kHitPose);
+  const Pose2d by_odometry{-3.0, 0.5, std::numbers::pi / 2};
+  recovery.start(kHitPose, by_odometry);
+  Pose2d robot = by_odometry;
+  drive(recovery, robot, 60);
+  EXPECT_NEAR(distance_m(robot, by_odometry), BumperRecovery::kBackUpM, kStepM);
+  const auto points = recovery.hit_points();
+  EXPECT_NEAR(points[points.size() / 2].y_m, kHitPose.y_m + BumperRecovery::kHitRadiusM, 1e-9);
+}
+
+TEST(BumperRecovery, StopsBackingUpAfterFourSecondsIfStuck) {
+  BumperRecovery recovery;
+  recovery.start(kHitPose, kHitPose);
   Velocity command{};
-  for (int i = 0; i < 61; ++i) {
+  for (int i = 0; i < 81; ++i) {
     command = recovery.velocity(kHitPose, kPeriodS);
   }
   EXPECT_EQ(command, Velocity{});
@@ -63,9 +77,9 @@ TEST(BumperRecovery, StopsBackingUpAfterThreeSecondsIfStuck) {
 
 TEST(BumperRecovery, GivesUpIfThePicoStaysStopped) {
   BumperRecovery recovery;
-  recovery.start(kHitPose);
+  recovery.start(kHitPose, kHitPose);
   Pose2d robot = kHitPose;
-  drive(recovery, robot, 40);
+  drive(recovery, robot, 60);
   EXPECT_FALSE(recovery.has_given_up());
   drive(recovery, robot, 41);
   EXPECT_TRUE(recovery.has_given_up());
@@ -74,7 +88,7 @@ TEST(BumperRecovery, GivesUpIfThePicoStaysStopped) {
 
 TEST(BumperRecovery, EndsWhenFinished) {
   BumperRecovery recovery;
-  recovery.start(kHitPose);
+  recovery.start(kHitPose, kHitPose);
   recovery.finish();
   EXPECT_FALSE(recovery.is_active());
   EXPECT_FALSE(recovery.has_given_up());
@@ -82,7 +96,7 @@ TEST(BumperRecovery, EndsWhenFinished) {
 
 TEST(BumperRecovery, RemembersTheHitJustPastTheBumpersFront) {
   BumperRecovery recovery;
-  recovery.start(kHitPose);
+  recovery.start(kHitPose, kHitPose);
   const auto points = recovery.hit_points();
   ASSERT_EQ(points.size(), static_cast<size_t>(BumperRecovery::kHitPoints));
   const auto& middle = points[points.size() / 2];

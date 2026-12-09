@@ -102,4 +102,6 @@ The follower now settles at each goal: once turned to the heading, it waits 1 s 
 
 **Less room from walls** (9 December 2026, [milestone 6](milestone-6.md#what-went-wrong-and-what-it-taught)). The planner now keeps paths 15.7 cm from wall cells' centres, the radius and the follower's 3 cm, rather than 18.2 cm with half a cell more: that shut gaps the robot drives through, and once left it unable to plan its way back from beside the couch.
 
+**Backing up by odometry** (9 December 2026, [milestone 6](milestone-6.md#what-went-wrong-and-what-it-taught)). After a bumper hit, the follower measured how far it had backed on the map; exploring, a correction of the map pose at the moment of a hit ended two of five back-ups after 1 cm. It now measures by odometry, and backs up 20 cm rather than 10.
+
 **Replanning, and the first path** (9 December 2026, [milestone 6](milestone-6.md)). On each new map the planner now plans again from the robot, and sends the new path if the old one is now shut, or the new one costs at least 0.5 less (about 0.5 m of open floor), so a way that something now blocks is planned round once localization's `/map` shows it. A new path to the same goal keeps the follower's bumper hits and its time without headway. `/plan` is latched, so the first path is no longer lost when the follower starts late.
