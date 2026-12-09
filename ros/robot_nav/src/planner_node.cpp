@@ -368,12 +368,11 @@ class PlannerNode : public rclcpp::Node {
   }
 
   // What paths and goals keep clear of wall and unmapped cells' centres: the
-  // robot's radius and the follower's margin, so it drives every path it's
-  // given, and half a cell, for where in its cell the wall lies. Must stay
-  // within the inflation radius, past which wall_distance_m is infinite.
-  double clearance_m() const {
-    return robot_radius_m_ + LocalPlanner::kMarginM + placement_.resolution_m / 2.0;
-  }
+  // robot's radius and the follower's margin. Not half a cell more for where
+  // in its cell a wall lies: that shuts gaps the robot drives through, and the
+  // follower sees the wall itself in the LiDAR. Must stay within the inflation
+  // radius, past which wall_distance_m is infinite.
+  double clearance_m() const { return robot_radius_m_ + LocalPlanner::kMarginM; }
 
   // Logs when there's no map -> base_link transform.
   std::optional<Pose2d> robot_pose() {

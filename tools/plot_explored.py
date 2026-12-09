@@ -1,7 +1,7 @@
 """Draws an explored map fitted onto a reference map of the same place, as
 map_compare.py fits it: the reference's floor and walls, the explored walls
-by how far they lie from the reference's, the goals the robot dropped (from
-the run's bag, if given) and where it started.
+by how far they lie from the reference's, the goals the robot dropped and
+where its bumper hit (from the run's bag, if given), and where it started.
 Run: python3 tools/plot_explored.py ~/maps/explored ~/maps/room out.png [bag]"""
 import os
 import sys
@@ -18,11 +18,18 @@ from standing_drift import rotation_by
 FAR_M = 0.15
 
 
-def dropped_goals(bag):
-    """Where each goal on /goal_dropped was, in the explored map's frame."""
+def dropped_and_hit(bag):
+    """Where each goal on /goal_dropped was, and the middle of each bumper hit
+    on /bumper_hits, in the explored map's frame."""
     from bag_reader import bag_messages
-    return np.array([(m.pose.position.x, m.pose.position.y)
-                     for _, m in bag_messages(bag, ["/goal_dropped"])]).reshape(-1, 2)
+    dropped, hits = [], []
+    for topic, m in bag_messages(bag, ["/goal_dropped", "/bumper_hits"]):
+        if topic == "/goal_dropped":
+            dropped.append((m.pose.position.x, m.pose.position.y))
+        else:
+            middle = m.polygon.points[len(m.polygon.points) // 2]
+            hits.append((middle.x, middle.y))
+    return np.array(dropped).reshape(-1, 2), np.array(hits).reshape(-1, 2)
 
 
 def main():
@@ -50,9 +57,12 @@ def main():
     ax.scatter(*explored_walls[~near].T, s=5, color=ORANGE,
                label="Explored walls further off")
     if len(sys.argv) == 5:
-        goals = fitted(dropped_goals(os.path.expanduser(sys.argv[4])))
-        ax.scatter(*goals.T, s=50, marker="x", color=INK, linewidths=1.5,
-                   label="Goals dropped")
+        dropped, hits = dropped_and_hit(os.path.expanduser(sys.argv[4]))
+        if len(dropped):
+            ax.scatter(*fitted(dropped).T, s=50, marker="x", color=INK, linewidths=1.5,
+                       label="Goals dropped")
+        if len(hits):
+            ax.scatter(*fitted(hits).T, s=45, marker="^", color=INK, label="Bumper hits")
     ax.scatter(*shift, s=80, facecolors="none", edgecolors=INK, linewidths=1.5, label="Start")
     ax.set_aspect("equal")
     ax.set_xlabel("x (m)")

@@ -152,12 +152,19 @@ TEST(Explorer, IsDoneOnceBack) {
 TEST(Explorer, TriesGoingBackAgainOnTheNextMapAfterADrop) {
   Explorer explorer = exploring({});
   explorer.on_map({}, {2.0, 1.0, 0.0}, true, 20.0);
-  explorer.on_map({}, {2.0, 1.0, 0.0}, true, 22.0);
-  for (int i = 1; i < Explorer::kReturnTries; ++i) {
-    EXPECT_FALSE(explorer.on_result(false, {}, {1.0, 0.5, 0.0}, 30.0));
-    expect_at(explorer.on_map({}, {1.0, 0.5, 0.0}, true, 32.0), kStart.x_m, kStart.y_m);
+  explorer.on_map({}, {2.0, 1.0, 0.0}, true, 22.0);  // going back from here
+  for (double now_s = 24.0; now_s < 22.0 + Explorer::kReturnS; now_s += 2.0) {
+    EXPECT_FALSE(explorer.on_result(false, {}, {1.0, 0.5, 0.0}, now_s));
+    expect_at(explorer.on_map({}, {1.0, 0.5, 0.0}, true, now_s), kStart.x_m, kStart.y_m);
   }
-  explorer.on_result(false, {}, {1.0, 0.5, 0.0}, 40.0);
+  EXPECT_EQ(explorer.state(), State::kReturning);
+}
+
+TEST(Explorer, GivesUpGoingBackAfterAMinute) {
+  Explorer explorer = exploring({});
+  explorer.on_map({}, {2.0, 1.0, 0.0}, true, 20.0);
+  explorer.on_map({}, {2.0, 1.0, 0.0}, true, 22.0);
+  explorer.on_result(false, {}, {1.0, 0.5, 0.0}, 22.0 + Explorer::kReturnS);
   EXPECT_EQ(explorer.state(), State::kDone);
   EXPECT_FALSE(explorer.has_returned());
 }

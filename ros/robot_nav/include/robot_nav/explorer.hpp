@@ -32,7 +32,9 @@ class Explorer {
   // one, and its frontier has gone.
   static constexpr double kFrontierGoneM = kSeeFromM + 0.05;
   static constexpr int kEmptyMapsToReturn = 2;
-  static constexpr int kReturnTries = 3;
+  // Going back, it tries again on each map until this long has passed: a
+  // person in a doorway moves on.
+  static constexpr double kReturnS = 60.0;
 
   Explorer(double max_distance_m, double time_budget_s)
       : max_distance_m_(max_distance_m), time_budget_s_(time_budget_s) {}
@@ -54,7 +56,6 @@ class Explorer {
     spins_ = 0;
     tried_.clear();
     empty_maps_ = 0;
-    return_tries_ = 0;
     has_returned_ = false;
     state_ = State::kSpinning;
     return set_goal(spin_goal(1));
@@ -98,7 +99,7 @@ class Explorer {
         return explore(frontiers, robot, true, now_s, false);
       case State::kReturning:
         goal_.reset();
-        if (has_arrived || ++return_tries_ >= kReturnTries) {
+        if (has_arrived || now_s - returning_since_s_ >= kReturnS) {
           has_returned_ = has_arrived;
           state_ = State::kDone;
         }
@@ -112,7 +113,7 @@ class Explorer {
   std::optional<Pose2d> explore(const std::vector<Frontier>& frontiers, const Pose2d& robot,
                                 bool is_goal_reachable, double now_s, bool is_new_map) {
     if (is_out_of_time(now_s)) {
-      return go_back();
+      return go_back(now_s);
     }
     if (goal_) {
       if (is_goal_reachable && has_frontier_near(frontiers, *goal_)) {
@@ -127,7 +128,7 @@ class Explorer {
       return set_goal({next->x_m, next->y_m, heading_rad});
     }
     if (is_new_map && ++empty_maps_ >= kEmptyMapsToReturn) {
-      return go_back();
+      return go_back(now_s);
     }
     return std::nullopt;
   }
@@ -173,8 +174,9 @@ class Explorer {
     return false;
   }
 
-  Pose2d go_back() {
+  Pose2d go_back(double now_s) {
     state_ = State::kReturning;
+    returning_since_s_ = now_s;
     return set_goal(start_);
   }
 
@@ -204,7 +206,7 @@ class Explorer {
   std::vector<Point2d> tried_;  // goals reached or dropped
   int spins_ = 0;
   int empty_maps_ = 0;  // in a row, with no frontier to go to
-  int return_tries_ = 0;
+  double returning_since_s_ = 0.0;
   bool has_returned_ = false;
 };
 
