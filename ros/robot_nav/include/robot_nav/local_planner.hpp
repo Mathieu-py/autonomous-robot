@@ -16,7 +16,8 @@
 // DWA-style avoidance in base_link (x ahead, y left). Each candidate command is
 // driven for a horizon from the current one, within the ramp's limits. Pure
 // pursuit's own command goes through while the path ahead is clear and its
-// trajectory keeps the room the path itself has, up to kRoomM, so with nothing
+// trajectory, as far as its lookahead, where it will have steered again,
+// keeps the room the path itself has, up to kRoomM, so with nothing
 // in the way nothing changes, but it can't cut a corner nearer than the path
 // goes. Otherwise the candidate that gets the robot furthest toward a target
 // past the obstacle, measured as the driving distance round the obstacles (by
@@ -190,6 +191,7 @@ class LocalPlanner {
   // less this stays above the safety stop's 1 cm, so going round never trips it.
   static constexpr double kApproachSlackM = 0.005;
   static constexpr double kHorizonS = 2.0;
+  static constexpr double kPreferredCheckM = 0.4;  // PathFollower::kLookaheadM
   static constexpr double kStepS = 0.1;
   static constexpr int kSpeedSamples = 5;
   static constexpr int kTurnSamples = 21;
@@ -209,7 +211,8 @@ class LocalPlanner {
                   const std::vector<Point2d>& obstacles, double max_speed_mps,
                   double goal_distance_m = std::numeric_limits<double>::infinity()) const {
     const std::vector<Point2d> near = within_reach(obstacles, current, max_speed_mps);
-    if (preferred && keeps(trajectory(current, *preferred, goal_distance_m), near,
+    const double check_m = std::min(goal_distance_m, kPreferredCheckM);
+    if (preferred && keeps(trajectory(current, *preferred, check_m), near,
                            room_to_keep_m(path_ahead, obstacles))) {
       return *preferred;
     }
@@ -240,6 +243,16 @@ class LocalPlanner {
       }
     }
     return best;
+  }
+
+  // The least room between the robot's edge, at any of points, and an obstacle.
+  double room_m(const std::vector<Point2d>& points,
+                const std::vector<Point2d>& obstacles) const {
+    double least_m = std::numeric_limits<double>::infinity();
+    for (const Point2d& p : points) {
+      least_m = std::min(least_m, edge_distance_m({p.x_m, p.y_m, 0.0}, obstacles));
+    }
+    return least_m;
   }
 
   // The nearest the robot's edge comes to an obstacle while driving command.
@@ -277,11 +290,7 @@ class LocalPlanner {
   // kRoomM.
   double room_to_keep_m(const std::vector<Point2d>& path_ahead,
                         const std::vector<Point2d>& obstacles) const {
-    double path_room_m = std::numeric_limits<double>::infinity();
-    for (const Point2d& p : path_ahead) {
-      path_room_m = std::min(path_room_m, edge_distance_m({p.x_m, p.y_m, 0.0}, obstacles));
-    }
-    return std::clamp(path_room_m - kOffPathM, kMarginM, kRoomM);
+    return std::clamp(room_m(path_ahead, obstacles) - kOffPathM, kMarginM, kRoomM);
   }
 
   // Keeps clearance_m_to_keep. Already nearer, it may come the slack nearer

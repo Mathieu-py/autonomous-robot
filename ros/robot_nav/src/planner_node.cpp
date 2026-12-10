@@ -98,9 +98,8 @@ class PlannerNode : public rclcpp::Node {
     }
     if (should_explore_) {
       should_explore_ = false;
-      RCLCPP_INFO(get_logger(), "Exploring: first turning round on the spot");
-      drive_to(explorer_.start(*robot, now().seconds()));
-      return;
+      RCLCPP_INFO(get_logger(), "Exploring");
+      explorer_.start(*robot, now().seconds());
     }
     if (is_exploring()) {
       const std::vector<double> costs = costs_from(*robot);
@@ -109,8 +108,9 @@ class PlannerNode : public rclcpp::Node {
       const Explorer::State before = explorer_.state();
       const std::optional<Pose2d> next =
           explorer_.on_map(frontiers, *robot, is_goal_reachable(costs), now().seconds());
+      log_if_moved_on(before);
       if (next) {
-        follow_explorer(before, *next);
+        drive_to(*next);
         return;
       }
     }
@@ -154,14 +154,7 @@ class PlannerNode : public rclcpp::Node {
       RCLCPP_WARN(get_logger(), "Battery low: stopped exploring; charge it and start again");
       return;
     }
-    const std::optional<Pose2d> robot = robot_pose();
-    if (!robot || !grid_) {
-      return;  // the next map tries again
-    }
-    const Explorer::State before = explorer_.state();
-    const std::optional<Pose2d> next = explorer_.on_result(
-        has_arrived, frontiers_with(costs_from(*robot)), *robot, now().seconds());
-    follow_explorer(before, next);
+    tell_explorer(has_arrived);
   }
 
   // The next map replans round it, or past it the explorer re-chooses.
@@ -183,6 +176,8 @@ class PlannerNode : public rclcpp::Node {
     occupancy_ = with_walls_at(occupancy_, width, height, placement_, bumped_);
     grid_.emplace(occupancy_, width, height, placement_.resolution_m, clearance_m(),
                   inflation_radius_m_);
+    grid_if_floor_.emplace(with_unmapped_as_floor(occupancy_), width, height,
+                           placement_.resolution_m, clearance_m(), inflation_radius_m_);
   }
 
   // Each cell's cost from the robot, as A* would pay.
@@ -192,8 +187,8 @@ class PlannerNode : public rclcpp::Node {
 
   // The map's frontiers, with goals the explorer hasn't tried.
   std::vector<Frontier> frontiers_with(const std::vector<double>& costs) const {
-    return find_frontiers(occupancy_, *grid_, costs, placement_, explorer_.tried(),
-                          Explorer::kTriedM);
+    return find_frontiers(occupancy_, *grid_, *grid_if_floor_, costs, placement_,
+                          explorer_.tried(), Explorer::kTriedM);
   }
 
   bool is_exploring() const {
@@ -218,22 +213,29 @@ class PlannerNode : public rclcpp::Node {
            std::isfinite(costs[grid_->index(cell)]);
   }
 
-  // Logs what the explorer has moved on to, and drives to its goal.
-  void follow_explorer(Explorer::State before, const std::optional<Pose2d>& next) {
-    const Explorer::State after = explorer_.state();
-    if (after != before) {
-      log_explorer_state(after);
+  // Going back, the bumper's walls go, as a foot that's moved on since may
+  // have made one.
+  void tell_explorer_no_way() {
+    if (explorer_.state() == Explorer::State::kReturning && !bumped_.empty()) {
+      RCLCPP_WARN(get_logger(), "No way back: trying without the walls where the bumper hit");
+      bumped_.clear();
     }
-    if (next) {
-      drive_to(*next);
-    }
+    tell_explorer(false);
   }
 
-  void log_explorer_state(Explorer::State state) {
+  // The goal reached or given up: the explorer's next comes on the next map.
+  void tell_explorer(bool has_arrived) {
+    const Explorer::State before = explorer_.state();
+    explorer_.on_result(has_arrived, now().seconds());
+    log_if_moved_on(before);
+  }
+
+  void log_if_moved_on(Explorer::State before) {
+    const Explorer::State state = explorer_.state();
+    if (state == before) {
+      return;
+    }
     switch (state) {
-      case Explorer::State::kExploring:
-        RCLCPP_INFO(get_logger(), "Turned round: exploring the frontiers");
-        break;
       case Explorer::State::kReturning:
         RCLCPP_INFO(get_logger(), "%s: going back to the start",
                     explorer_.is_out_of_time(now().seconds()) ? "Out of time"
@@ -252,19 +254,16 @@ class PlannerNode : public rclcpp::Node {
     }
   }
 
-  // Turns for the explorer's turns on the spot; else plans there and sends
-  // the path, telling the explorer when there's none.
+  // Plans there and sends the path, telling the explorer when there's none.
   void drive_to(const Pose2d& goal) {
     goal_ = goal;
-    if (explorer_.state() == Explorer::State::kSpinning) {
-      path_ = {{goal.x_m, goal.y_m}};
-      publish_path(path_);
-      return;
-    }
     const auto start = std::chrono::steady_clock::now();
     path_ = plan_to(goal);
     const std::chrono::duration<double, std::milli> planning_time =
         std::chrono::steady_clock::now() - start;
+    if (explorer_.state() == Explorer::State::kExploring && path_.size() >= 2) {
+      goal_->yaw_rad = arriving_yaw_rad(path_);  // the LiDAR sees all round: no turn there
+    }
     publish_path(path_);
     if (!path_.empty()) {
       RCLCPP_INFO(get_logger(), "Planned %.2f m to (%.2f, %.2f) in %.0f ms", length_m(path_),
@@ -273,11 +272,7 @@ class PlannerNode : public rclcpp::Node {
     }
     goal_.reset();
     if (is_exploring()) {
-      const std::optional<Pose2d> robot = robot_pose();
-      if (robot) {
-        const Explorer::State before = explorer_.state();
-        follow_explorer(before, explorer_.on_result(false, {}, *robot, now().seconds()));
-      }
+      tell_explorer_no_way();
     }
   }
 
@@ -305,6 +300,9 @@ class PlannerNode : public rclcpp::Node {
       goal_.reset();
       path_.clear();
       publish_path(path_);
+      if (is_exploring()) {
+        tell_explorer_no_way();
+      }
     }
   }
 
@@ -406,6 +404,16 @@ class PlannerNode : public rclcpp::Node {
     return std::hypot(a.x_m - b.x_m, a.y_m - b.y_m);
   }
 
+  // Along the path's last 30 cm.
+  static double arriving_yaw_rad(const std::vector<Point2d>& path) {
+    const Point2d& end = path.back();
+    size_t from = path.size() - 1;
+    while (from > 0 && std::hypot(end.x_m - path[from].x_m, end.y_m - path[from].y_m) < 0.3) {
+      --from;
+    }
+    return std::atan2(end.y_m - path[from].y_m, end.x_m - path[from].x_m);
+  }
+
   static double length_m(const std::vector<Point2d>& path) {
     double length = 0.0;
     for (size_t i = 1; i < path.size(); ++i) {
@@ -504,8 +512,9 @@ class PlannerNode : public rclcpp::Node {
   std::string map_frame_;
   GridPlacement placement_{0.0, 0.0, 0.05};
   std::vector<int8_t> occupancy_;  // the map's, specks filled, the bumper's walls in
-  std::vector<Point2d> bumped_;    // in the map frame, kept for good
+  std::vector<Point2d> bumped_;    // in the map frame, kept unless they shut the way back
   std::optional<CostGrid> grid_;
+  std::optional<CostGrid> grid_if_floor_;  // with unmapped space as floor, for frontiers
   std::optional<Pose2d> goal_;  // until reached, dropped or replaced
   std::vector<Point2d> path_;   // as last sent, to goal_
   std::string pico_stop_reason_ = "none";  // none without pico_bridge

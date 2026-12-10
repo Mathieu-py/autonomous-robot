@@ -6,8 +6,8 @@
 // goes round it, and sends the spot on bumper_hits, for the planner to keep
 // as a wall; any other Pico stop drops the path, as does no headway along
 // it for 10 s. Reports each goal it reaches or drops on goal_reached or
-// goal_dropped; a new path to the same goal is a replan, which keeps what it
-// remembers. Waits while the pose or scan is stale. Quiet once stopped, so
+// goal_dropped; a new path to the same goal is a replan, which keeps its time
+// without headway. Waits while the pose or scan is stale. Quiet once stopped, so
 // teleop can drive; its last zero also clears a Pico stop.
 
 #include <algorithm>
@@ -80,6 +80,9 @@ class FollowerNode : public rclcpp::Node {
   // Further than this can't matter within the local planner's horizon.
   static constexpr double kObstacleRangeM = 1.5;
   static constexpr double kAvoidAheadM = 1.0;
+  // Room this far along the path sets the cruising speed: from 0.4 m/s it
+  // slows to 0.2 in 0.12 m, so well before a tight place.
+  static constexpr double kRoomAheadM = 0.6;
   // Headway: what's left of the path this much shorter than at best so far.
   static constexpr double kHeadwayM = 0.05;
   static constexpr double kBlockedS = 10.0;
@@ -98,11 +101,12 @@ class FollowerNode : public rclcpp::Node {
       follow_replan(std::move(poses));
       return;
     }
-    forget_obstacles();
+    restart_headway();
     settler_.finish();
     follower_.follow(std::move(poses));
     if (follower_.is_stopped()) {
       goal_.reset();
+      remembered_.clear();  // the planner may have dropped its walls there, to get by
       RCLCPP_INFO(get_logger(), "Empty path: stopping");
     } else {
       goal_ = follower_.goal();
@@ -121,8 +125,7 @@ class FollowerNode : public rclcpp::Node {
                kSameGoalRad;
   }
 
-  // Keeps the bumper hits, any back-up under way and the time without
-  // headway, so replans can't hide being stuck.
+  // Keeps the time without headway, so replans can't hide being stuck.
   void follow_replan(std::vector<Pose2d> poses) {
     if (settler_.is_active()) {
       return;  // already there
@@ -176,7 +179,13 @@ class FollowerNode : public rclcpp::Node {
                            "No recent scan: waiting");
       return {};
     }
-    const Velocity preferred = follower_.velocity_from(*robot, ramp_.current().turn_radps);
+    const std::vector<Point2d> obstacles = obstacles_around(*robot);
+    std::vector<Point2d> places = path_within(*robot, kRoomAheadM);
+    places.push_back({0.0, 0.0});  // the robot's, off the path going round something
+    const double cruise_mps =
+        PathFollower::speed_for_room_mps(local_planner_.room_m(places, obstacles));
+    const Velocity preferred =
+        follower_.velocity_from(*robot, ramp_.current().turn_radps, cruise_mps);
     if (follower_.is_stopped()) {
       settler_.start(follower_.goal());
       return {};
@@ -184,7 +193,7 @@ class FollowerNode : public rclcpp::Node {
     if (!follower_.is_driving()) {
       return preferred;  // turning to the goal's heading, on the spot
     }
-    return avoiding_velocity(*robot, preferred);
+    return avoiding_velocity(*robot, preferred, obstacles, cruise_mps);
   }
 
   // Still while localization settles, then creeping straight to the goal.
@@ -232,8 +241,8 @@ class FollowerNode : public rclcpp::Node {
 
   // Pure pursuit's command unless something's in its way; then round it,
   // toward the first path point past it.
-  Velocity avoiding_velocity(const Pose2d& robot, const Velocity& preferred) {
-    const std::vector<Point2d> obstacles = obstacles_around(robot);
+  Velocity avoiding_velocity(const Pose2d& robot, const Velocity& preferred,
+                             const std::vector<Point2d>& obstacles, double cruise_mps) {
     const double keep_clear_m = robot_radius_m_ + LocalPlanner::kMarginM;
     const auto is_blocked = [&](const Pose2d& point) {
       const Point2d p = point_relative_to(robot, {point.x_m, point.y_m});
@@ -248,15 +257,11 @@ class FollowerNode : public rclcpp::Node {
     const bool is_path_ahead_clear =
         !follower_.is_blocked_within(robot, kAvoidAheadM, is_blocked) &&
         !PathFollower::is_blocked_toward(robot, target, is_blocked);
-    // About as far as pure pursuit's horizon reaches at cruising speed.
-    std::vector<Point2d> path_ahead;
-    for (const Pose2d& p : follower_.points_within(robot, PathFollower::kLookaheadM)) {
-      path_ahead.push_back(point_relative_to(robot, {p.x_m, p.y_m}));
-    }
     const Velocity command = local_planner_.choose(
         ramp_.current(), is_path_ahead_clear ? std::optional(preferred) : std::nullopt,
-        path_ahead, point_relative_to(robot, {target.x_m, target.y_m}), obstacles,
-        follower_.approach_speed_mps(robot),
+        path_within(robot, PathFollower::kLookaheadM),
+        point_relative_to(robot, {target.x_m, target.y_m}), obstacles,
+        follower_.approach_speed_mps(robot, cruise_mps),
         std::hypot(follower_.goal().x_m - robot.x_m, follower_.goal().y_m - robot.y_m));
     if (command != preferred) {
       RCLCPP_INFO_THROTTLE(get_logger(), *get_clock(), 2000,
@@ -278,6 +283,15 @@ class FollowerNode : public rclcpp::Node {
       return {};
     }
     return command;
+  }
+
+  // The path's points up to distance_m_ahead, in base_link.
+  std::vector<Point2d> path_within(const Pose2d& robot, double distance_m_ahead) const {
+    std::vector<Point2d> points;
+    for (const Pose2d& p : follower_.points_within(robot, distance_m_ahead)) {
+      points.push_back(point_relative_to(robot, {p.x_m, p.y_m}));
+    }
+    return points;
   }
 
   // The scan's echoes and the remembered bumper hits, in base_link.
@@ -311,8 +325,8 @@ class FollowerNode : public rclcpp::Node {
   }
 
   // Where the robot is now, in base_link as it was when the scan began: by
-  // odometry, smooth where the map pose jumps. At 0.2 m/s a scan up to 0.15 s
-  // old is otherwise up to 3 cm out.
+  // odometry, smooth where the map pose jumps. At 0.4 m/s a scan up to 0.15 s
+  // old is otherwise up to 6 cm out.
   std::optional<Pose2d> moved_since_scan() {
     if (!scan_.stamp()) {
       return std::nullopt;
@@ -338,17 +352,17 @@ class FollowerNode : public rclcpp::Node {
     }
   }
 
+  // Forgets the bumper's hits, which may be what it couldn't get past.
   void drop_path() {
     follower_.follow({});
     goal_.reset();
-    forget_obstacles();
+    remembered_.clear();
+    restart_headway();
     recovery_.finish();
     settler_.finish();
   }
 
-  // Leaves a back-up under way: the bumper may still be pressed.
-  void forget_obstacles() {
-    remembered_.clear();
+  void restart_headway() {
     best_remaining_m_ = std::numeric_limits<double>::infinity();
     blocked_s_ = 0.0;
   }
@@ -423,7 +437,7 @@ class FollowerNode : public rclcpp::Node {
   BumperRecovery recovery_;
   GoalSettler settler_;
   std::optional<Pose2d> goal_;  // until reported, or a new goal comes
-  std::vector<Point2d> remembered_;  // bumper hits, in the map frame
+  std::vector<Point2d> remembered_;  // bumper hits, in the map frame, until a path is dropped
   double best_remaining_m_ = std::numeric_limits<double>::infinity();
   double blocked_s_ = 0.0;  // since it last made headway
   std::string pico_stop_reason_ = kNoPicoStop;  // none without pico_bridge

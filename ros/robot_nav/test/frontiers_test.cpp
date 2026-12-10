@@ -34,10 +34,15 @@ Drawing room_open_to_the_right() {
   return rows;
 }
 
+CostGrid grid_if_floor(const Drawing& rows) {
+  return CostGrid(robot_nav::with_unmapped_as_floor(occupancy_from(rows)), rows.front().size(),
+                  rows.size(), kResolutionM, kRobotRadiusM, kInflationRadiusM);
+}
+
 std::vector<Frontier> frontiers_from(const Drawing& rows, Cell robot) {
   const CostGrid grid = grid_from(rows);
-  return robot_nav::find_frontiers(occupancy_from(rows), grid, AStar(grid).costs_from(robot),
-                                   kPlacement);
+  return robot_nav::find_frontiers(occupancy_from(rows), grid, grid_if_floor(rows),
+                                   AStar(grid).costs_from(robot), kPlacement);
 }
 
 }  // namespace
@@ -79,8 +84,8 @@ TEST(Frontiers, LooksPastPlacesToAvoid) {
   const CostGrid grid = grid_from(rows);
   const robot_nav::Point2d tried = kPlacement.centre_of({9, 10});
   const std::vector<Frontier> frontiers =
-      robot_nav::find_frontiers(occupancy_from(rows), grid, AStar(grid).costs_from({8, 10}),
-                                kPlacement, {tried}, 0.5);
+      robot_nav::find_frontiers(occupancy_from(rows), grid, grid_if_floor(rows),
+                                AStar(grid).costs_from({8, 10}), kPlacement, {tried}, 0.5);
   ASSERT_EQ(frontiers.size(), 1u);
   ASSERT_TRUE(frontiers[0].goal);
   const Cell goal = kPlacement.cell_at(*frontiers[0].goal);
@@ -115,6 +120,61 @@ TEST(Frontiers, GivesNoGoalForOneItCantReach) {
   const std::vector<Frontier> frontiers = frontiers_from(rows, {5, 10});
   ASSERT_EQ(frontiers.size(), 1u);
   EXPECT_FALSE(frontiers[0].goal);
+}
+
+// Furniture a few rays got into: floor and unmapped space shut in by walls.
+TEST(Frontiers, GivesNoGoalForOneInsideFurniture) {
+  Drawing rows = open_drawing(40, 40);
+  for (int i = 15; i <= 25; ++i) {
+    for (const Cell wall : {Cell{i, 15}, Cell{i, 25}, Cell{15, i}, Cell{25, i}}) {
+      draw(rows, wall, '#');
+    }
+  }
+  for (int row = 16; row < 25; ++row) {
+    for (int col = 20; col < 25; ++col) {
+      draw(rows, {col, row}, '?');
+    }
+  }
+  bool has_inside = false;
+  for (const Frontier& frontier : frontiers_from(rows, {5, 20})) {
+    const Cell cell = kPlacement.cell_at(frontier.points[0]);
+    if (cell.col > 15 && cell.col < 25 && cell.row > 15 && cell.row < 25) {
+      has_inside = true;
+      EXPECT_FALSE(frontier.goal);
+    }
+  }
+  EXPECT_TRUE(has_inside);
+}
+
+TEST(Frontiers, SeesPastOneFromItsOwnSideOfAWall) {
+  Drawing rows = room_open_to_the_right();
+  for (int row = 1; row < 13; ++row) {
+    draw(rows, {13, row}, '#');  // a way round above it
+  }
+  for (int row = 7; row < 19; ++row) {
+    draw(rows, {19, row}, '#');  // the frontier is only below there
+  }
+  const std::vector<Frontier> frontiers = frontiers_from(rows, {8, 5});
+  ASSERT_EQ(frontiers.size(), 1u);
+  ASSERT_TRUE(frontiers[0].goal);
+  EXPECT_GT(kPlacement.cell_at(*frontiers[0].goal).col, 13);
+}
+
+// Seen through a window, say: the LiDAR's rays get in, but the robot couldn't.
+TEST(Frontiers, GivesNoGoalForOnePastAGapTooNarrowForTheRobot) {
+  Drawing rows = room_open_to_the_right();
+  const auto with_gap = [&](int first_row, int last_row) {
+    for (int row = 1; row < 19; ++row) {
+      draw(rows, {16, row}, row < first_row || row > last_row ? '#' : '.');
+    }
+    return frontiers_from(rows, {8, 10});
+  };
+  const std::vector<Frontier> past_narrow = with_gap(8, 11);  // 20 cm
+  ASSERT_EQ(past_narrow.size(), 1u);
+  EXPECT_FALSE(past_narrow[0].goal);
+  const std::vector<Frontier> past_wide = with_gap(6, 13);  // 40 cm
+  ASSERT_EQ(past_wide.size(), 1u);
+  EXPECT_TRUE(past_wide[0].goal);
 }
 
 TEST(Frontiers, MakesWallsWhereTheBumperHit) {

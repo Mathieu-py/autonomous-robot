@@ -11,19 +11,24 @@
 #include "robot_nav/geometry.hpp"
 #include "robot_nav/velocity_ramp.hpp"
 
-// Pure pursuit along a path to its last pose, with nav2.yaml's Regulated Pure
-// Pursuit settings: turns on the spot to face the path, steers toward a point
-// a lookahead ahead on it, slows on sharp turns and brakes for the goal, then
-// turns to the goal's heading. Turn rates stay within kTurnRadps, as on the spot:
-// 0.2 + 1.0 x 0.085 = 0.29 <= 0.46 m/s, robot.yaml's wheel limit. No ROS.
+// Pure pursuit along a path to its last pose: turns on the spot to face the
+// path, steers toward a point a lookahead ahead on it, slows on sharp turns and
+// brakes for the goal, then turns to the goal's heading. No ROS.
 namespace robot_nav {
 
 class PathFollower {
  public:
-  static constexpr double kCruiseSpeedMps = 0.2;
+  // With kOpenRoomM or more between the bumper and what's beside the path,
+  // falling to kTightSpeedMps at kTightRoomM.
+  static constexpr double kCruiseSpeedMps = 0.4;
+  static constexpr double kOpenRoomM = 0.2;
+  static constexpr double kTightSpeedMps = 0.2;
+  static constexpr double kTightRoomM = 0.1;
   static constexpr double kLookaheadM = 0.4;
-  // Turns tighter than this radius are slower, down to kMinTurningSpeedMps.
-  static constexpr double kSlowTurnRadiusM = 0.5;
+  // Turns tighter than this radius are slower, down to kMinTurningSpeedMps. At
+  // it, cruising, the outer wheel goes 0.4 + 0.7 x 0.085 = 0.46 m/s, its limit
+  // (robot.yaml).
+  static constexpr double kSlowTurnRadiusM = 0.57;
   static constexpr double kMinTurningSpeedMps = 0.1;
   // Near the goal, no faster than it can stop from by the goal, braking a
   // little under the ramp's limit, down to kMinApproachSpeedMps.
@@ -70,9 +75,16 @@ class PathFollower {
     return length_m;
   }
 
+  // The cruising speed with room_m between the bumper and what's beside the path.
+  static double speed_for_room_mps(double room_m) {
+    const double openness =
+        std::clamp((room_m - kTightRoomM) / (kOpenRoomM - kTightRoomM), 0.0, 1.0);
+    return kTightSpeedMps + openness * (kCruiseSpeedMps - kTightSpeedMps);
+  }
+
   // velocity_from's slow-down near the goal: the local planner's top speed.
-  double approach_speed_mps(const Pose2d& robot) const {
-    return regulated_speed_mps(0.0, distance_m(robot, path_.back()));
+  double approach_speed_mps(const Pose2d& robot, double cruise_mps) const {
+    return regulated_speed_mps(0.0, distance_m(robot, path_.back()), cruise_mps);
   }
 
   // From the closest point on, as velocity_from last found it, the path's
@@ -130,7 +142,8 @@ class PathFollower {
 
   // Zero once stopped: no path, or at the goal facing its heading.
   // sent_turn_radps: the turn rate last sent, which the pose doesn't show yet.
-  Velocity velocity_from(const Pose2d& robot_now, double sent_turn_radps) {
+  Velocity velocity_from(const Pose2d& robot_now, double sent_turn_radps,
+                         double cruise_mps = kCruiseSpeedMps) {
     const Pose2d robot{robot_now.x_m, robot_now.y_m,
                        robot_now.yaw_rad + sent_turn_radps * kDriveLagS};
     if (phase_ == Phase::kDriving && has_arrived(robot)) {
@@ -146,7 +159,7 @@ class PathFollower {
     }
     switch (phase_) {
       case Phase::kDriving:
-        return driving_velocity(robot);
+        return driving_velocity(robot, cruise_mps);
       case Phase::kTurningToGoalHeading:
         return turning_onto(goal_heading_error_rad(robot));
       case Phase::kStopped:
@@ -158,7 +171,7 @@ class PathFollower {
  private:
   enum class Phase { kStopped, kDriving, kTurningToGoalHeading };
 
-  Velocity driving_velocity(const Pose2d& robot) {
+  Velocity driving_velocity(const Pose2d& robot, double cruise_mps) {
     const Pose2d& target = lookahead_point(robot);
     const double dx = target.x_m - robot.x_m;
     const double dy = target.y_m - robot.y_m;
@@ -173,7 +186,7 @@ class PathFollower {
     // The arc through the robot and the target, tangent to its heading.
     const double curvature = 2.0 * left_m / (dx * dx + dy * dy);
     const double speed_mps =
-        regulated_speed_mps(curvature, distance_m(robot, path_.back()));
+        regulated_speed_mps(curvature, distance_m(robot, path_.back()), cruise_mps);
     return {speed_mps, speed_mps * curvature};
   }
 
@@ -194,8 +207,9 @@ class PathFollower {
     return path_.back();
   }
 
-  static double regulated_speed_mps(double curvature, double goal_distance_m) {
-    double speed_mps = kCruiseSpeedMps;
+  static double regulated_speed_mps(double curvature, double goal_distance_m,
+                                    double cruise_mps) {
+    double speed_mps = cruise_mps;
     const double sharpness = std::abs(curvature) * kSlowTurnRadiusM;
     if (sharpness > 1.0) {
       speed_mps = std::max(kMinTurningSpeedMps, speed_mps / sharpness);

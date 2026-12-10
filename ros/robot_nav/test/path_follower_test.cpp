@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <deque>
+#include <limits>
 #include <numbers>
 #include <vector>
 
@@ -131,7 +132,7 @@ TEST(PathFollower, SlowsOnASharpTurn) {
 TEST(PathFollower, KeepsCruisingNearTheGoalUntilItMustBrake) {
   PathFollower follower;
   follower.follow(straight_path(1.0));
-  EXPECT_DOUBLE_EQ(follower.velocity_from({0.9, 0.0, 0.0}, 0.0).speed_mps,
+  EXPECT_DOUBLE_EQ(follower.velocity_from({0.7, 0.0, 0.0}, 0.0).speed_mps,
                    PathFollower::kCruiseSpeedMps);
 }
 
@@ -295,13 +296,45 @@ TEST(PathFollower, IsDrivingUntilItReachesTheGoal) {
   EXPECT_FALSE(follower.is_driving());  // turning to the goal's heading
 }
 
+TEST(PathFollower, GoesSlowerWithLessRoomBesideThePath) {
+  EXPECT_DOUBLE_EQ(PathFollower::speed_for_room_mps(0.03), PathFollower::kTightSpeedMps);
+  EXPECT_DOUBLE_EQ(PathFollower::speed_for_room_mps(0.15),
+                   (PathFollower::kTightSpeedMps + PathFollower::kCruiseSpeedMps) / 2.0);
+  EXPECT_DOUBLE_EQ(PathFollower::speed_for_room_mps(std::numeric_limits<double>::infinity()),
+                   PathFollower::kCruiseSpeedMps);
+}
+
+TEST(PathFollower, KeepsCruisingWithinTheSpeedItsGiven) {
+  PathFollower follower;
+  follower.follow(straight_path(2.0));
+  EXPECT_DOUBLE_EQ(follower.velocity_from({0.0, 0.0, 0.0}, 0.0, 0.25).speed_mps, 0.25);
+}
+
+TEST(PathFollower, SlowsOnASharpTurnInATightPlaceToo) {
+  PathFollower follower;
+  follower.follow(straight_path(2.0));
+  EXPECT_LT(follower.velocity_from({0.0, 0.0, -0.7}, 0.0, PathFollower::kTightSpeedMps).speed_mps,
+            0.75 * PathFollower::kTightSpeedMps);
+}
+
+// robot.yaml's wheel limit and separation.
+TEST(PathFollower, StaysWithinTheWheelsSpeedOnEveryBend) {
+  for (double heading_rad = -0.78; heading_rad <= 0.78; heading_rad += 0.02) {
+    PathFollower follower;
+    follower.follow(straight_path(2.0));
+    const Velocity v = follower.velocity_from({0.0, 0.0, heading_rad}, 0.0);
+    EXPECT_LE(v.speed_mps + std::abs(v.turn_radps) * 0.0852, 0.463) << heading_rad;
+  }
+}
+
 TEST(PathFollower, ApproachSpeedSlowsNearTheGoal) {
   PathFollower follower;
   follower.follow(straight_path(1.0));
-  EXPECT_DOUBLE_EQ(follower.approach_speed_mps({0.0, 0.0, 0.0}),
+  EXPECT_DOUBLE_EQ(follower.approach_speed_mps({0.0, 0.0, 0.0}, PathFollower::kCruiseSpeedMps),
                    PathFollower::kCruiseSpeedMps);
-  EXPECT_LT(follower.approach_speed_mps({0.95, 0.0, 0.0}), PathFollower::kCruiseSpeedMps);
-  EXPECT_DOUBLE_EQ(follower.approach_speed_mps({0.995, 0.0, 0.0}),
+  EXPECT_LT(follower.approach_speed_mps({0.95, 0.0, 0.0}, PathFollower::kCruiseSpeedMps),
+            PathFollower::kCruiseSpeedMps);
+  EXPECT_DOUBLE_EQ(follower.approach_speed_mps({0.995, 0.0, 0.0}, PathFollower::kCruiseSpeedMps),
                    PathFollower::kMinApproachSpeedMps);
 }
 

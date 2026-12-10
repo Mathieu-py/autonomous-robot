@@ -124,6 +124,15 @@ TEST(LocalPlanner, KeepsPurePursuitsCommandToAGoalShortOfAWall) {
             kCruising);
 }
 
+// A corner's far wall: by there pure pursuit will have steered along the path.
+TEST(LocalPlanner, ChecksPurePursuitsCommandAsFarAsItsLookahead) {
+  const Velocity fast{0.4, 0.0};
+  const std::vector<Point2d> wall = wall_ahead(0.4 + 0.2 + kRobotRadiusM);
+  EXPECT_EQ(kPlanner.choose(fast, fast, {}, {0.4, 0.0}, wall, 0.4), fast);
+  EXPECT_NE(kPlanner.choose(fast, fast, {}, {0.4, 0.0}, wall_ahead(0.4 + kRobotRadiusM), 0.4),
+            fast);
+}
+
 TEST(LocalPlanner, KeepsPurePursuitsCommandPastAWallBeside) {
   std::vector<Point2d> wall;
   for (double x = -0.5; x <= 1.5; x += 0.02) {

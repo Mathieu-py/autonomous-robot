@@ -1,8 +1,10 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <limits>
 #include <optional>
 #include <vector>
@@ -11,7 +13,8 @@
 #include "robot_nav/geometry.hpp"
 
 // Frontiers: where the mapped floor meets unmapped space, in clusters, each
-// with the cheapest place the robot can reach to see past it from. No ROS.
+// with the cheapest place the robot can reach to see past it from, if it could
+// drive on through it. No ROS.
 namespace robot_nav {
 
 // Where a grid lies on the floor: unrotated, as SLAM Toolbox and map_server
@@ -34,7 +37,7 @@ struct GridPlacement {
 
 struct Frontier {
   std::vector<Point2d> points;  // its cells' centres
-  // Where to see past it from; none when the robot can't reach anywhere near.
+  // Where to see past it from; none when the robot can't get there, or on through it.
   std::optional<Point2d> goal;
   double cost = std::numeric_limits<double>::infinity();  // A*'s, to the goal
 };
@@ -96,6 +99,13 @@ inline std::vector<int8_t> with_walls_at(const std::vector<int8_t>& occupancy, i
   return walled;
 }
 
+// With unmapped space taken as floor: what the robot could drive on, if it is.
+inline std::vector<int8_t> with_unmapped_as_floor(const std::vector<int8_t>& occupancy) {
+  std::vector<int8_t> floor = occupancy;
+  std::ranges::replace_if(floor, is_unmapped, int8_t{0});
+  return floor;
+}
+
 namespace detail {
 
 constexpr std::array<Cell, 4> kStraightSteps{{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}};
@@ -134,6 +144,20 @@ inline std::vector<Cell> cluster_from(const std::vector<int8_t>& occupancy, cons
   return cluster;
 }
 
+// Whether the robot could drive straight from one cell to the other.
+inline bool can_drive(const CostGrid& grid, Cell from, Cell to) {
+  const int steps = std::max(std::abs(to.col - from.col), std::abs(to.row - from.row));
+  for (int i = 1; i <= steps; ++i) {
+    const double share = static_cast<double>(i) / steps;
+    const Cell cell{from.col + static_cast<int>(std::lround(share * (to.col - from.col))),
+                    from.row + static_cast<int>(std::lround(share * (to.row - from.row)))};
+    if (!grid.is_passable(cell)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 inline bool is_near_any(const Point2d& point, const std::vector<Point2d>& places,
                         double distance_m) {
   for (const Point2d& place : places) {
@@ -148,19 +172,21 @@ inline bool is_near_any(const Point2d& point, const std::vector<Point2d>& places
 
 // Free cells beside unmapped ones, in 8-connected clusters of at least
 // kMinFrontierCells, each with its goal: of the passable cells within
-// kSeeFromM of it, the one costs (AStar::costs_from the robot) puts cheapest,
-// but none within avoid_m of a place in avoid, where the robot has been and
-// still not seen past it. occupancy as the grid was built from, specks filled.
+// kSeeFromM that the robot could drive straight into it from, the one costs
+// (AStar::costs_from the robot) puts cheapest, but none within avoid_m of a
+// place in avoid, where the robot has been and still not seen past it. Where
+// it couldn't drive in, there's only furniture a few rays got into, or the
+// view through a gap, and it would go all round the outside of either.
+// occupancy as grid was built from, specks filled; grid_if_floor built
+// with_unmapped_as_floor.
 inline std::vector<Frontier> find_frontiers(const std::vector<int8_t>& occupancy,
-                                            const CostGrid& grid,
+                                            const CostGrid& grid, const CostGrid& grid_if_floor,
                                             const std::vector<double>& costs,
                                             const GridPlacement& placement,
                                             const std::vector<Point2d>& avoid = {},
                                             double avoid_m = 0.0) {
   std::vector<Frontier> frontiers;
   std::vector<bool> is_clustered(occupancy.size(), false);
-  // Which frontier each cell was last weighed as a goal for.
-  std::vector<int> weighed_for(occupancy.size(), -1);
   const int reach = static_cast<int>(std::floor(kSeeFromM / grid.resolution_m()));
   for (int i = 0; i < grid.width() * grid.height(); ++i) {
     const Cell seed = grid.cell(i);
@@ -171,7 +197,6 @@ inline std::vector<Frontier> find_frontiers(const std::vector<int8_t>& occupancy
     if (cluster.size() < kMinFrontierCells) {
       continue;
     }
-    const int id = static_cast<int>(frontiers.size());
     Frontier frontier;
     std::optional<Cell> goal;
     for (const Cell cell : cluster) {
@@ -179,13 +204,13 @@ inline std::vector<Frontier> find_frontiers(const std::vector<int8_t>& occupancy
       for (int d_row = -reach; d_row <= reach; ++d_row) {
         for (int d_col = -reach; d_col <= reach; ++d_col) {
           const Cell near{cell.col + d_col, cell.row + d_row};
-          if (!grid.contains(near) || weighed_for[grid.index(near)] == id ||
+          if (!grid.contains(near) ||
               std::hypot(d_col, d_row) * grid.resolution_m() > kSeeFromM) {
             continue;
           }
-          weighed_for[grid.index(near)] = id;
           if (grid.is_passable(near) && costs[grid.index(near)] < frontier.cost &&
-              !detail::is_near_any(placement.centre_of(near), avoid, avoid_m)) {
+              !detail::is_near_any(placement.centre_of(near), avoid, avoid_m) &&
+              detail::can_drive(grid_if_floor, near, cell)) {
             frontier.cost = costs[grid.index(near)];
             goal = near;
           }
