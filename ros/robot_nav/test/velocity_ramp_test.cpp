@@ -13,7 +13,7 @@ TEST(VelocityRamp, SpeedsUpAtTheAccelerationLimits) {
   VelocityRamp ramp;
   const Velocity first = ramp.step_toward({0.2, 1.0}, kPeriodS);
   EXPECT_DOUBLE_EQ(first.speed_mps, 0.025);
-  EXPECT_DOUBLE_EQ(first.turn_radps, 0.1);
+  EXPECT_DOUBLE_EQ(first.turn_radps, 0.2);
 }
 
 TEST(VelocityRamp, SettlesOnTheTargetWithoutOvershoot) {
@@ -31,7 +31,7 @@ TEST(VelocityRamp, SlowsDownAtTheSameLimits) {
   }
   const Velocity slowing = ramp.step_toward({}, kPeriodS);
   EXPECT_DOUBLE_EQ(slowing.speed_mps, 0.175);
-  EXPECT_DOUBLE_EQ(slowing.turn_radps, 0.9);
+  EXPECT_DOUBLE_EQ(slowing.turn_radps, 0.8);
 }
 
 TEST(VelocityRamp, StartsFromAGivenVelocity) {

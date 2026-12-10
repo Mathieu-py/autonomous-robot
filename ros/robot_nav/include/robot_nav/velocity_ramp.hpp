@@ -3,8 +3,8 @@
 #include <algorithm>
 
 // Velocity commands moved toward their target no faster than the acceleration
-// limits, as nav2.yaml's velocity smoother. Inside robot.yaml's wheel limits:
-// 0.5 + 2.0 x 0.085 = 0.67 <= 1.05 m/s^2. No ROS.
+// limits. Inside robot.yaml's wheel limits:
+// 0.5 + 4.0 x 0.085 = 0.84 <= 1.05 m/s^2. No ROS.
 namespace robot_nav {
 
 struct Velocity {
@@ -16,7 +16,7 @@ struct Velocity {
 class VelocityRamp {
  public:
   static constexpr double kAccelMps2 = 0.5;
-  static constexpr double kTurnAccelRadps2 = 2.0;
+  static constexpr double kTurnAccelRadps2 = 4.0;
 
   VelocityRamp() = default;
   explicit VelocityRamp(const Velocity& start) : current_(start) {}

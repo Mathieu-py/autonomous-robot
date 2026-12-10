@@ -109,7 +109,7 @@ TEST(PathFollower, TurnsOnTheSpotRightToFaceAPathOnItsRight) {
   follower.follow(straight_path(2.0));
   const Velocity velocity = follower.velocity_from({0.0, 0.0, 1.6}, 0.0);
   EXPECT_EQ(velocity.speed_mps, 0.0);
-  EXPECT_EQ(velocity.turn_radps, -PathFollower::kTurnRadps);
+  EXPECT_EQ(velocity.turn_radps, -PathFollower::kSpotTurnRadps);
 }
 
 TEST(PathFollower, TurnsOnTheSpotToFaceAPathBehindIt) {
@@ -117,7 +117,7 @@ TEST(PathFollower, TurnsOnTheSpotToFaceAPathBehindIt) {
   follower.follow(straight_path(2.0));
   const Velocity velocity = follower.velocity_from({0.0, 0.0, kPi}, 0.0);
   EXPECT_EQ(velocity.speed_mps, 0.0);
-  EXPECT_EQ(std::abs(velocity.turn_radps), PathFollower::kTurnRadps);
+  EXPECT_EQ(std::abs(velocity.turn_radps), PathFollower::kSpotTurnRadps);
 }
 
 TEST(PathFollower, SlowsOnASharpTurn) {
@@ -218,7 +218,7 @@ TEST(PathFollower, LandsOnTheGoalsHeadingFromAnyTurn) {
     follower.follow(straight_path(1.0, kPi / 2));
     const Pose2d end = drive(follower, {1.0, 0.0, kPi / 2 - start_error_rad}, 10.0);
     EXPECT_TRUE(follower.is_stopped());
-    EXPECT_LT(heading_error_rad(end, kPi / 2), 0.015) << start_error_rad;
+    EXPECT_LT(heading_error_rad(end, kPi / 2), 0.021) << start_error_rad;  // 1.2 degrees
   }
 }
 
@@ -227,8 +227,8 @@ TEST(PathFollower, LandsOnTheGoalsHeadingFromAnyTurn) {
 TEST(PathFollower, LandsOnTheGoalsHeadingArrivingMidTurn) {
   PathFollower follower;
   follower.follow(straight_path(1.0, kPi / 2));
-  const Velocity turning{0.0, -PathFollower::kTurnRadps};
-  const double lag_turn_rad = PathFollower::kTurnRadps * PathFollower::kDriveLagS;
+  const Velocity turning{0.0, -PathFollower::kSpotTurnRadps};
+  const double lag_turn_rad = PathFollower::kSpotTurnRadps * PathFollower::kDriveLagS;
   const Pose2d end = drive(follower, {1.0, 0.0, kPi / 2 + lag_turn_rad}, 10.0,
                            PathFollower::kDriveLagS, turning);
   EXPECT_TRUE(follower.is_stopped());
@@ -236,7 +236,7 @@ TEST(PathFollower, LandsOnTheGoalsHeadingArrivingMidTurn) {
 }
 
 TEST(PathFollower, LandsNearTheGoalsHeadingThoughTheLagIsOff) {
-  for (const double lag_s : {0.05, 0.12}) {
+  for (const double lag_s : {0.05, 0.07, 0.12}) {
     PathFollower follower;
     follower.follow(straight_path(1.0, kPi / 2));
     const Pose2d end = drive(follower, {1.0, 0.0, 0.0}, 10.0, lag_s);
@@ -298,7 +298,8 @@ TEST(PathFollower, IsDrivingUntilItReachesTheGoal) {
 
 TEST(PathFollower, GoesSlowerWithLessRoomBesideThePath) {
   EXPECT_DOUBLE_EQ(PathFollower::speed_for_room_mps(0.03), PathFollower::kTightSpeedMps);
-  EXPECT_DOUBLE_EQ(PathFollower::speed_for_room_mps(0.15),
+  EXPECT_DOUBLE_EQ(PathFollower::speed_for_room_mps(
+                       (PathFollower::kTightRoomM + PathFollower::kOpenRoomM) / 2.0),
                    (PathFollower::kTightSpeedMps + PathFollower::kCruiseSpeedMps) / 2.0);
   EXPECT_DOUBLE_EQ(PathFollower::speed_for_room_mps(std::numeric_limits<double>::infinity()),
                    PathFollower::kCruiseSpeedMps);

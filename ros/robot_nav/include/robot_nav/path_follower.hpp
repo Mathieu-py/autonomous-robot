@@ -21,7 +21,7 @@ class PathFollower {
   // With kOpenRoomM or more between the bumper and what's beside the path,
   // falling to kTightSpeedMps at kTightRoomM.
   static constexpr double kCruiseSpeedMps = 0.4;
-  static constexpr double kOpenRoomM = 0.2;
+  static constexpr double kOpenRoomM = 0.15;
   static constexpr double kTightSpeedMps = 0.2;
   static constexpr double kTightRoomM = 0.1;
   static constexpr double kLookaheadM = 0.4;
@@ -36,7 +36,9 @@ class PathFollower {
   static constexpr double kMinApproachSpeedMps = 0.05;
   // Facing further from the path than this, it turns on the spot.
   static constexpr double kTurnOnTheSpotRad = 0.785;
-  static constexpr double kTurnRadps = 1.0;
+  // Localizing, SLAM matches scans taken turning, smeared by a sweep's turn.
+  static constexpr double kSpotTurnRadps = 1.5;
+  static constexpr double kTurnRadps = 1.0;  // driving
   // It drives to within kArriveM of the goal, or within kGoalToleranceM (as
   // nav2.yaml's goal checker) once the goal is beside or behind it. Pushed
   // past kGoalToleranceM while turning to the goal's heading, by a
@@ -238,7 +240,7 @@ class PathFollower {
 
   // On the spot, at the full rate.
   static Velocity turning_toward(double angle_rad) {
-    return {0.0, std::copysign(kTurnRadps, angle_rad)};
+    return {0.0, std::copysign(kSpotTurnRadps, angle_rad)};
   }
 
   // On the spot, slowing to stop there, braking a little under the ramp's
@@ -246,7 +248,7 @@ class PathFollower {
   static Velocity turning_onto(double angle_rad) {
     const double braking_radps2 = 0.8 * VelocityRamp::kTurnAccelRadps2;
     const double stoppable_radps = std::sqrt(2.0 * braking_radps2 * std::abs(angle_rad));
-    return {0.0, std::copysign(std::min(kTurnRadps, stoppable_radps), angle_rad)};
+    return {0.0, std::copysign(std::min(kSpotTurnRadps, stoppable_radps), angle_rad)};
   }
 
   // Facing the goal's heading, and turning slowly enough that the ramp's stop
