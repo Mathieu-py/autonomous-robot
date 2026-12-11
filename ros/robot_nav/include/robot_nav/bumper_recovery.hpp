@@ -16,13 +16,15 @@ namespace robot_nav {
 
 class BumperRecovery {
  public:
-  // Leaves twice the local planner's 10 cm of room between the bumper and the hit.
+  // Leaves twice the local planner's 10 cm of room between the bumper and the
+  // hit.
   static constexpr double kBackUpM = 0.20;
   static constexpr double kBackUpSpeedMps = 0.08;  // under the Pico's 0.5 rev/s
   static constexpr double kMaxBackUpS = 4.0;
   // For the Pico to clear its stop after the zeros.
   static constexpr double kMaxWaitS = 2.0;
-  // Just past the bumper's front edge (R 0.127), across the arc it touched with.
+  // Just past the bumper's front edge (R 0.127), across the arc it touched
+  // with.
   static constexpr double kHitRadiusM = 0.147;
   static constexpr double kHitHalfAngleRad = 0.7;
   static constexpr int kHitPoints = 9;
@@ -66,8 +68,9 @@ class BumperRecovery {
     for (int i = 0; i < kHitPoints; ++i) {
       const double angle_rad =
           kHitHalfAngleRad * (2.0 * i / (kHitPoints - 1) - 1.0);
-      points.push_back(point_from(hit_pose_, {kHitRadiusM * std::cos(angle_rad),
-                                              kHitRadiusM * std::sin(angle_rad)}));
+      points.push_back(
+          point_from(hit_pose_, {kHitRadiusM * std::cos(angle_rad),
+                                 kHitRadiusM * std::sin(angle_rad)}));
     }
     return points;
   }

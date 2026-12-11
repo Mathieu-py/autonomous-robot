@@ -350,10 +350,12 @@ TEST(Drivetrain, ForwardNeedsAStopOnceTheBumperIsReleased) {
       .is_open_loop_power = false, .first = 0.4f, .second = -0.4f};
   run_pressed(drivetrain, backward, 10);
   // Released, still backing away: allowed until the Pi commands a stop.
-  EXPECT_LT(drivetrain.run_period(backward, readings(0, 0), kPeriod).first.power,
-            0.0f);
-  EXPECT_NEAR(drivetrain.run_period(forward, readings(0, 0), kPeriod).first.power,
-              0.0f, 1e-6);
+  EXPECT_LT(
+      drivetrain.run_period(backward, readings(0, 0), kPeriod).first.power,
+      0.0f);
+  EXPECT_NEAR(
+      drivetrain.run_period(forward, readings(0, 0), kPeriod).first.power, 0.0f,
+      1e-6);
   EXPECT_EQ(drivetrain.run_period(kStop, readings(0, 0), kPeriod).stop_reason,
             StopReason::kNone);
 }

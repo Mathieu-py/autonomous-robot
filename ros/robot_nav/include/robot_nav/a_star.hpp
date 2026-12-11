@@ -61,8 +61,8 @@ class AStar {
     return {};
   }
 
-  // Each cell's cost from start by the cheapest path plan would find, by
-  // index; infinite where none reaches.
+  // Each cell's cost from start, on the grid, by the cheapest path plan would
+  // find, by index; infinite where none reaches.
   std::vector<double> costs_from(Cell start) const {
     std::vector<double> costs(grid_.width() * grid_.height(),
                               std::numeric_limits<double>::infinity());
@@ -106,8 +106,8 @@ class AStar {
     const bool is_straight = from.col == to.col || from.row == to.row;
     if (grid_.contains(to) && !grid_.is_passable(from)) {
       return grid_.wall_distance_m(to) > grid_.wall_distance_m(from) &&
-             (is_straight || (!is_wall({to.col, from.row}) &&
-                              !is_wall({from.col, to.row})));
+             (is_straight ||
+              (!is_wall({to.col, from.row}) && !is_wall({from.col, to.row})));
     }
     return is_open(to) && (is_straight || (is_open({to.col, from.row}) &&
                                            is_open({from.col, to.row})));

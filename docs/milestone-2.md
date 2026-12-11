@@ -2,7 +2,7 @@
 
 Finished on 26 November 2026, on the floor and on the battery. The robot tracks where it is from its wheels and gyro with its own EKF. After a 1 m square, our EKF's estimate is within 0.2–0.4° and 8 mm of where the robot really stopped, against robot_localization's 0.8–1.0° and 16–25 mm (runs 04 and 05).
 
-**Done when** ([build plan](build-plan.md)): drift measured after driving a square, and your EKF compared with robot_localization.
+**Done when** ([build plan](build-plan.md)): drift measured after driving a square, and the EKF compared with robot_localization.
 
 | Check | Measured (six 1 m squares, three each way) | Data |
 | --- | --- | --- |
@@ -34,10 +34,10 @@ Four square sessions got there, one change at a time ([square tests](../results/
 - It estimates position, heading, speed, turn rate and the gyro's zero offset, which can reach a few degrees a minute and drifts.
 - It learns the offset only while the robot isn't turning. At each start and stop of a turn, the body turns further than the wheels count, and an EKF free to explain that as offset follows the wheels instead (run 01).
 - It ignores the wheels' turn rate while they slip, when they disagree with the gyro for 8 readings in a row. Starting and stopping disagree for up to 5.
-- The node sorts the two sensors' readings by time (about 40 ms behind; a few ms since 28 November), restarts if time jumps back, and publishes `/ekf/odom`, `/ekf/gyro_bias` and the `odom → base_link` transform, the pose Nav2 will steer by. Only one node may publish that transform ([REP 105](https://www.ros.org/reps/rep-0105.html)), so `wheel_odometry` doesn't publish it and `robot_localization.yaml` turns robot_localization's off.
-- 19 unit tests: the EKF on straight runs, turns, slips, offsets and time gaps, and the reading sorter.
+- The node sorts the two sensors' readings by time (about 40 ms behind; a few ms since 28 November), restarts if time jumps back, and publishes `/ekf/odom`, `/ekf/gyro_bias` and the `odom → base_link` transform, the pose navigation steers by. Only one node may publish that transform ([REP 105](https://www.ros.org/reps/rep-0105.html)), so `wheel_odometry` doesn't publish it and `robot_localization.yaml` turns robot_localization's off.
+- Unit tests: the EKF on straight runs, turns, slips, offsets and time gaps, and the reading sorter.
 
-**A test driver that drives like Nav2** ([tools/odom_drive.py](../tools/odom_drive.py)): drives a set distance, angle or square by the `odom → base_link` transform, as Nav2's Spin and DriveOnHeading behaviours do. It ramps its speed with Nav2's velocity smoother defaults (2.5 m/s², 3.2 rad/s²) and slows so it could stop in what remains. Each move stops short by how far the robot carries on, 14 mm and 3.0°, as ROS By Example's `angular_tolerance` does. It runs on the Pi.
+**A test driver that drives like Nav2** ([tools/odom_drive.py](../tools/odom_drive.py)): drives a set distance, angle or square by the `odom → base_link` transform, as Nav2's Spin and DriveOnHeading behaviours do. It ramps its speed with Nav2's velocity smoother defaults (2.5 m/s², 3.2 rad/s²) and slows so it could stop in what remains. Each move stops short by how far the robot carries on, 14 mm and 3.0° (11 mm and 2.0° since 28 November), as ROS By Example's `angular_tolerance` does. It runs on the Pi.
 
 **A gyro filter that doesn't alias** ([firmware/src/devices/imu.cpp](../firmware/src/devices/imu.cpp)): the MPU-6050's filter is now 10 Hz instead of 44 Hz, below half the 50 Hz rate the firmware reads it at.
 
@@ -72,9 +72,9 @@ Each was tested by replaying a recording through the `Ekf` class with one thing 
 
 ## Not done yet
 
-- **`/odom` misses 0.65–0.74% of two turns on the spot** (runs 04 and 05), against 0.2% after the floor calibration on 25 November. It doesn't affect our EKF.
+- **`/odom` misses 0.65–0.74% of two turns on the spot** (runs 04–06), against 0.2% after the floor calibration on 25 November. It doesn't affect our EKF.
 - **Our EKF's end still lands a few millimetres outside the square,** after every square, both ways; 20 mm in run 03, under 10 mm in runs 04 and 05.
-- **Turns that carried on further.** In run 05's right square every turn ran 0.66–1.05° past its target, against about 0.25° in run 04, and our EKF counted 0.55° too much turn in that square. One square each way can't tell a trend from one bad square; the next square test will show.
+- **Turns that carried on further.** In run 05's right square every turn ran 0.66–1.05° past its target, against about 0.25° in run 04, and our EKF counted 0.55° too much turn in that square. The next day's run 06 didn't repeat it: its turns stopped 1.05° short.
 - **Hard floor only.** Carpet, and the extra weight of the LiDAR, haven't been tested; the square test is quick to repeat for both.
 
 ## Changed after the milestone

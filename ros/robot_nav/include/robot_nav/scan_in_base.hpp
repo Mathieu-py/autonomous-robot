@@ -27,7 +27,9 @@ class ScanInBase {
  public:
   ScanInBase(rclcpp::Node& node, tf2_ros::Buffer& tf_buffer,
              std::string base_frame)
-      : node_(node), tf_buffer_(tf_buffer), base_frame_(std::move(base_frame)) {}
+      : node_(node),
+        tf_buffer_(tf_buffer),
+        base_frame_(std::move(base_frame)) {}
 
   // Logs while the LiDAR's pose on the robot is unknown.
   void update(const sensor_msgs::msg::LaserScan& scan) {
@@ -50,8 +52,10 @@ class ScanInBase {
 
   const std::vector<Point2d>& points() const { return points_; }
 
-  // Mid-sweep, as tools/scan_restamp.py stamps it; none before the first scan.
-  const std::optional<builtin_interfaces::msg::Time>& stamp() const { return stamp_; }
+  // Mid-sweep, as scan_restamp.py stamps it; none before the first scan.
+  const std::optional<builtin_interfaces::msg::Time>& stamp() const {
+    return stamp_;
+  }
 
   // Since the sweep began, half a sweep before its stamp; infinite before the
   // first scan.

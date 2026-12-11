@@ -7,8 +7,8 @@
 // as a wall; any other Pico stop drops the path, as does no headway along
 // it for 10 s. Reports each goal it reaches or drops on goal_reached or
 // goal_dropped; a new path to the same goal is a replan, which keeps its time
-// without headway. Waits while the pose or scan is stale. Quiet once stopped, so
-// teleop can drive; its last zero also clears a Pico stop.
+// without headway. Waits while the pose or scan is stale. Quiet once stopped,
+// so teleop can drive; its last zero also clears a Pico stop.
 
 #include <algorithm>
 #include <chrono>
@@ -52,10 +52,14 @@ class FollowerNode : public rclcpp::Node {
         local_planner_(robot_radius_m_, PathFollower::kTurnRadps) {
     velocity_publisher_ =
         create_publisher<geometry_msgs::msg::Twist>("cmd_vel_nav", 10);
-    reached_publisher_ = create_publisher<geometry_msgs::msg::PoseStamped>("goal_reached", 10);
-    dropped_publisher_ = create_publisher<geometry_msgs::msg::PoseStamped>("goal_dropped", 10);
-    hit_publisher_ = create_publisher<geometry_msgs::msg::PolygonStamped>("bumper_hits", 10);
-    // Latched, as the planner publishes it: the current path, even if it came first.
+    reached_publisher_ =
+        create_publisher<geometry_msgs::msg::PoseStamped>("goal_reached", 10);
+    dropped_publisher_ =
+        create_publisher<geometry_msgs::msg::PoseStamped>("goal_dropped", 10);
+    hit_publisher_ =
+        create_publisher<geometry_msgs::msg::PolygonStamped>("bumper_hits", 10);
+    // Latched, as the planner publishes it: the current path, even if it came
+    // first.
     path_subscription_ = create_subscription<nav_msgs::msg::Path>(
         "plan", rclcpp::QoS(1).transient_local(),
         [this](const nav_msgs::msg::Path& msg) { on_path(msg); });
@@ -65,7 +69,9 @@ class FollowerNode : public rclcpp::Node {
     // Latched, as pico_bridge publishes it.
     pico_stop_subscription_ = create_subscription<std_msgs::msg::String>(
         "pico/stop_reason", rclcpp::QoS(1).transient_local(),
-        [this](const std_msgs::msg::String& msg) { pico_stop_reason_ = msg.data; });
+        [this](const std_msgs::msg::String& msg) {
+          pico_stop_reason_ = msg.data;
+        });
     timer_ = create_wall_timer(std::chrono::duration<double>(kPeriodS),
                                [this] { on_tick(); });
   }
@@ -106,7 +112,8 @@ class FollowerNode : public rclcpp::Node {
     follower_.follow(std::move(poses));
     if (follower_.is_stopped()) {
       goal_.reset();
-      remembered_.clear();  // the planner may have dropped its walls there, to get by
+      remembered_
+          .clear();  // the planner may have dropped its walls there, to get by
       RCLCPP_INFO(get_logger(), "Empty path: stopping");
     } else {
       goal_ = follower_.goal();
@@ -120,9 +127,10 @@ class FollowerNode : public rclcpp::Node {
       return false;
     }
     const Pose2d& end = poses.back();
-    return std::hypot(end.x_m - goal_->x_m, end.y_m - goal_->y_m) < kSameGoalM &&
-           std::abs(std::remainder(end.yaw_rad - goal_->yaw_rad, 2.0 * std::numbers::pi)) <
-               kSameGoalRad;
+    return std::hypot(end.x_m - goal_->x_m, end.y_m - goal_->y_m) <
+               kSameGoalM &&
+           std::abs(std::remainder(end.yaw_rad - goal_->yaw_rad,
+                                   2.0 * std::numbers::pi)) < kSameGoalRad;
   }
 
   // Keeps the time without headway, so replans can't hide being stuck.
@@ -147,11 +155,14 @@ class FollowerNode : public rclcpp::Node {
 
   bool is_pico_stopped() const { return pico_stop_reason_ != kNoPicoStop; }
 
-  bool is_following() const { return !follower_.is_stopped() || settler_.is_active(); }
+  bool is_following() const {
+    return !follower_.is_stopped() || settler_.is_active();
+  }
 
   // Not following or backing up, and the last command sent was zero.
   bool is_quiet() const {
-    return !is_following() && !recovery_.is_active() && ramp_.current() == Velocity{};
+    return !is_following() && !recovery_.is_active() &&
+           ramp_.current() == Velocity{};
   }
 
   Velocity target_velocity() {
@@ -181,9 +192,10 @@ class FollowerNode : public rclcpp::Node {
     }
     const std::vector<Point2d> obstacles = obstacles_around(*robot);
     std::vector<Point2d> places = path_within(*robot, kRoomAheadM);
-    places.push_back({0.0, 0.0});  // the robot's, off the path going round something
-    const double cruise_mps =
-        PathFollower::speed_for_room_mps(local_planner_.room_m(places, obstacles));
+    places.push_back(
+        {0.0, 0.0});  // the robot's, off the path going round something
+    const double cruise_mps = PathFollower::speed_for_room_mps(
+        local_planner_.room_m(places, obstacles));
     const Velocity preferred =
         follower_.velocity_from(*robot, ramp_.current().turn_radps, cruise_mps);
     if (follower_.is_stopped()) {
@@ -202,11 +214,13 @@ class FollowerNode : public rclcpp::Node {
     const Velocity command = settler_.velocity(robot, kPeriodS);
     const Point2d goal = settler_.goal_from(robot);
     if (!was_creeping && settler_.is_creeping()) {
-      RCLCPP_INFO(get_logger(), "Settled with the goal %+.1f cm ahead: creeping to it",
+      RCLCPP_INFO(get_logger(),
+                  "Settled with the goal %+.1f cm ahead: creeping to it",
                   100.0 * goal.x_m);
     }
     if (!settler_.is_active()) {
-      RCLCPP_INFO(get_logger(), "At the goal, now %+.1f cm ahead and %+.1f cm left",
+      RCLCPP_INFO(get_logger(),
+                  "At the goal, now %+.1f cm ahead and %+.1f cm left",
                   100.0 * goal.x_m, 100.0 * goal.y_m);
       report(*reached_publisher_);
     }
@@ -218,7 +232,8 @@ class FollowerNode : public rclcpp::Node {
   // drops the path; its zero clears the stop once its cause has gone.
   Velocity pico_stopped_velocity(const std::optional<Pose2d>& robot) {
     const std::optional<Pose2d> odometry = odometry_pose();
-    if (pico_stop_reason_ == kBumperStop && robot && odometry && !recovery_.has_given_up()) {
+    if (pico_stop_reason_ == kBumperStop && robot && odometry &&
+        !recovery_.has_given_up()) {
       if (!recovery_.is_active()) {
         recovery_.start(*robot, *odometry);
         ramp_ = VelocityRamp();  // the Pico has the wheels still, not mid-turn
@@ -232,7 +247,8 @@ class FollowerNode : public rclcpp::Node {
         return backing;
       }
     }
-    RCLCPP_WARN(get_logger(), "The Pico stopped the motors (%s)%s", pico_stop_reason_.c_str(),
+    RCLCPP_WARN(get_logger(), "The Pico stopped the motors (%s)%s",
+                pico_stop_reason_.c_str(),
                 is_following() ? ": dropping the path" : "");
     report(*dropped_publisher_);
     drop_path();
@@ -242,27 +258,31 @@ class FollowerNode : public rclcpp::Node {
   // Pure pursuit's command unless something's in its way; then round it,
   // toward the first path point past it.
   Velocity avoiding_velocity(const Pose2d& robot, const Velocity& preferred,
-                             const std::vector<Point2d>& obstacles, double cruise_mps) {
+                             const std::vector<Point2d>& obstacles,
+                             double cruise_mps) {
     const double keep_clear_m = robot_radius_m_ + LocalPlanner::kMarginM;
     const auto is_blocked = [&](const Pose2d& point) {
       const Point2d p = point_relative_to(robot, {point.x_m, point.y_m});
-      return std::any_of(obstacles.begin(), obstacles.end(), [&](const Point2d& o) {
-        return std::hypot(o.x_m - p.x_m, o.y_m - p.y_m) < keep_clear_m;
-      });
+      return std::any_of(
+          obstacles.begin(), obstacles.end(), [&](const Point2d& o) {
+            return std::hypot(o.x_m - p.x_m, o.y_m - p.y_m) < keep_clear_m;
+          });
     };
-    const Pose2d& target =
-        follower_.target_beyond(robot, PathFollower::kLookaheadM, kAvoidAheadM, is_blocked);
+    const Pose2d& target = follower_.target_beyond(
+        robot, PathFollower::kLookaheadM, kAvoidAheadM, is_blocked);
     // Going round from as soon as the path ahead, or the way to it, is
     // blocked, not at the last moment.
     const bool is_path_ahead_clear =
         !follower_.is_blocked_within(robot, kAvoidAheadM, is_blocked) &&
         !PathFollower::is_blocked_toward(robot, target, is_blocked);
     const Velocity command = local_planner_.choose(
-        ramp_.current(), is_path_ahead_clear ? std::optional(preferred) : std::nullopt,
+        ramp_.current(),
+        is_path_ahead_clear ? std::optional(preferred) : std::nullopt,
         path_within(robot, PathFollower::kLookaheadM),
         point_relative_to(robot, {target.x_m, target.y_m}), obstacles,
         follower_.approach_speed_mps(robot, cruise_mps),
-        std::hypot(follower_.goal().x_m - robot.x_m, follower_.goal().y_m - robot.y_m));
+        std::hypot(follower_.goal().x_m - robot.x_m,
+                   follower_.goal().y_m - robot.y_m));
     if (command != preferred) {
       RCLCPP_INFO_THROTTLE(get_logger(), *get_clock(), 2000,
                            "Something in the way: going round it");
@@ -277,7 +297,8 @@ class FollowerNode : public rclcpp::Node {
     }
     if (blocked_s_ > kBlockedS) {
       RCLCPP_WARN(get_logger(),
-                  "Blocked: no further along the path for %.0f s, dropping it", kBlockedS);
+                  "Blocked: no further along the path for %.0f s, dropping it",
+                  kBlockedS);
       report(*dropped_publisher_);
       drop_path();
       return {};
@@ -286,7 +307,8 @@ class FollowerNode : public rclcpp::Node {
   }
 
   // The path's points up to distance_m_ahead, in base_link.
-  std::vector<Point2d> path_within(const Pose2d& robot, double distance_m_ahead) const {
+  std::vector<Point2d> path_within(const Pose2d& robot,
+                                   double distance_m_ahead) const {
     std::vector<Point2d> points;
     for (const Pose2d& p : follower_.points_within(robot, distance_m_ahead)) {
       points.push_back(point_relative_to(robot, {p.x_m, p.y_m}));
@@ -310,16 +332,18 @@ class FollowerNode : public rclcpp::Node {
     return obstacles;
   }
 
-  // Smooth, unlike the map pose, which jumps as SLAM or localization corrects it.
+  // Smooth, unlike the map pose, which jumps as SLAM or localization corrects
+  // it.
   std::optional<Pose2d> odometry_pose() {
     try {
       const auto robot = tf_buffer_.lookupTransform(odom_frame_, base_frame_,
                                                     tf2::TimePointZero);
-      return Pose2d{robot.transform.translation.x, robot.transform.translation.y,
+      return Pose2d{robot.transform.translation.x,
+                    robot.transform.translation.y,
                     yaw_rad_from(robot.transform.rotation)};
     } catch (const tf2::TransformException& e) {
-      RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000, "No odometry pose: %s",
-                           e.what());
+      RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000,
+                           "No odometry pose: %s", e.what());
       return std::nullopt;
     }
   }
@@ -336,18 +360,22 @@ class FollowerNode : public rclcpp::Node {
                                                   tf2::TimePointZero);
       // Stamped mid-sweep, a scan can be newer than the odometry.
       const rclcpp::Time scan_time(*scan_.stamp());
-      const auto then = scan_time > rclcpp::Time(now.header.stamp)
-                            ? now
-                            : tf_buffer_.lookupTransform(odom_frame_, base_frame_, scan_time);
-      const Pose2d then_pose{then.transform.translation.x, then.transform.translation.y,
+      const auto then =
+          scan_time > rclcpp::Time(now.header.stamp)
+              ? now
+              : tf_buffer_.lookupTransform(odom_frame_, base_frame_, scan_time);
+      const Pose2d then_pose{then.transform.translation.x,
+                             then.transform.translation.y,
                              yaw_rad_from(then.transform.rotation)};
       const Point2d now_in_then = point_relative_to(
-          then_pose, {now.transform.translation.x, now.transform.translation.y});
+          then_pose,
+          {now.transform.translation.x, now.transform.translation.y});
       return Pose2d{now_in_then.x_m, now_in_then.y_m,
                     yaw_rad_from(now.transform.rotation) - then_pose.yaw_rad};
     } catch (const tf2::TransformException& e) {
       RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000,
-                           "Scan points left where they were seen: %s", e.what());
+                           "Scan points left where they were seen: %s",
+                           e.what());
       return std::nullopt;
     }
   }
@@ -437,14 +465,18 @@ class FollowerNode : public rclcpp::Node {
   BumperRecovery recovery_;
   GoalSettler settler_;
   std::optional<Pose2d> goal_;  // until reported, or a new goal comes
-  std::vector<Point2d> remembered_;  // bumper hits, in the map frame, until a path is dropped
+  std::vector<Point2d>
+      remembered_;  // bumper hits, in the map frame, until a path is dropped
   double best_remaining_m_ = std::numeric_limits<double>::infinity();
-  double blocked_s_ = 0.0;  // since it last made headway
+  double blocked_s_ = 0.0;                      // since it last made headway
   std::string pico_stop_reason_ = kNoPicoStop;  // none without pico_bridge
   rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr velocity_publisher_;
-  rclcpp::Publisher<geometry_msgs::msg::PoseStamped>::SharedPtr reached_publisher_;
-  rclcpp::Publisher<geometry_msgs::msg::PoseStamped>::SharedPtr dropped_publisher_;
-  rclcpp::Publisher<geometry_msgs::msg::PolygonStamped>::SharedPtr hit_publisher_;
+  rclcpp::Publisher<geometry_msgs::msg::PoseStamped>::SharedPtr
+      reached_publisher_;
+  rclcpp::Publisher<geometry_msgs::msg::PoseStamped>::SharedPtr
+      dropped_publisher_;
+  rclcpp::Publisher<geometry_msgs::msg::PolygonStamped>::SharedPtr
+      hit_publisher_;
   rclcpp::Subscription<nav_msgs::msg::Path>::SharedPtr path_subscription_;
   rclcpp::Subscription<sensor_msgs::msg::LaserScan>::SharedPtr
       scan_subscription_;

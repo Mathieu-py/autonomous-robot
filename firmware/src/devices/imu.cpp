@@ -15,7 +15,6 @@ constexpr uint8_t kGyroConfig = 0x1B;
 constexpr uint8_t kAccelConfig = 0x1C;
 constexpr uint8_t kAccelXoutH = 0x3B;
 constexpr uint8_t kPowerManagement = 0x6B;
-constexpr uint8_t kWhoAmI = 0x75;
 
 // Both config registers hold the range setting in bits 3-4.
 constexpr uint8_t range_bits(uint8_t setting) { return setting << 3; }
@@ -56,14 +55,6 @@ const char* Imu::start(i2c_inst_t* i2c, uint sda_pin, uint scl_pin) {
       write_register(kGyroConfig, range_bits(kGyroRangeSetting)) &&
       write_register(kAccelConfig, range_bits(kAccelRangeSetting));
   return is_configured ? nullptr : "the IMU stopped answering during setup";
-}
-
-std::optional<uint8_t> Imu::chip_id() const {
-  uint8_t id;
-  if (!read_registers(kWhoAmI, &id, 1)) {
-    return std::nullopt;
-  }
-  return id;
 }
 
 std::optional<ImuReading> Imu::read() const {

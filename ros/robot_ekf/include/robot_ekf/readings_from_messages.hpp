@@ -20,7 +20,8 @@ inline WheelReading wheel_reading(const nav_msgs::msg::Odometry& odom) {
 
 inline GyroReading gyro_reading(const sensor_msgs::msg::Imu& imu) {
   constexpr size_t kTurnVariance = 8;  // in the 3x3, ordered x, y, z
-  return {imu.angular_velocity.z, imu.angular_velocity_covariance[kTurnVariance]};
+  return {imu.angular_velocity.z,
+          imu.angular_velocity_covariance[kTurnVariance]};
 }
 
 }  // namespace robot_ekf

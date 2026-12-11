@@ -60,29 +60,33 @@ void expect_at(const std::optional<Pose2d>& goal, double x_m, double y_m) {
 TEST(Explorer, GoesToTheCheapestFrontierFacingOnFromTheRobot) {
   Explorer explorer(kMaxDistanceM, kTimeBudgetS);
   explorer.start(kStart, 0.0);
-  const std::optional<Pose2d> goal = explorer.on_map(
-      {frontier_at(3.0, 0.0, 3.5), frontier_at(0.0, 2.0, 2.2)}, kStart, true, 1.0);
+  const std::optional<Pose2d> goal =
+      explorer.on_map({frontier_at(3.0, 0.0, 3.5), frontier_at(0.0, 2.0, 2.2)},
+                      kStart, true, 1.0);
   expect_at(goal, 0.0, 2.0);
   EXPECT_NEAR(goal->yaw_rad, std::numbers::pi / 2.0, 1e-9);
 }
 
 TEST(Explorer, KeepsItsGoalWhileItsFrontierIsThere) {
   Explorer explorer = exploring({frontier_at(2.0, 0.0, 2.0)});
-  const std::optional<Pose2d> change = explorer.on_map(
-      {frontier_at(2.0, 0.0, 1.5), frontier_at(0.0, 1.0, 1.0)}, {0.5, 0.0, 0.0}, true, 20.0);
+  const std::optional<Pose2d> change =
+      explorer.on_map({frontier_at(2.0, 0.0, 1.5), frontier_at(0.0, 1.0, 1.0)},
+                      {0.5, 0.0, 0.0}, true, 20.0);
   EXPECT_FALSE(change);
 }
 
 TEST(Explorer, DrivesOnFromItsGoalWithoutWaitingForTheFollower) {
   Explorer explorer = exploring({frontier_at(2.0, 0.0, 2.0)});
-  const std::vector<Frontier> frontiers{frontier_at(2.0, 0.0, 0.1), frontier_at(0.0, 3.0, 3.0)};
+  const std::vector<Frontier> frontiers{frontier_at(2.0, 0.0, 0.1),
+                                        frontier_at(0.0, 3.0, 3.0)};
   EXPECT_FALSE(explorer.on_map(frontiers, {1.7, 0.0, 0.0}, true, 20.0));
   EXPECT_TRUE(explorer.tried().empty());
   // There, and the frontier's still there: the next map looks past it.
   EXPECT_FALSE(explorer.on_map(frontiers, {1.9, 0.0, 0.0}, true, 21.0));
   ASSERT_EQ(explorer.tried().size(), 1u);
   EXPECT_NEAR(explorer.tried()[0].x_m, 2.0, 1e-9);
-  const std::vector<Frontier> past_it{frontier_at(2.0, 0.6, 0.6), frontier_at(0.0, 3.0, 3.0)};
+  const std::vector<Frontier> past_it{frontier_at(2.0, 0.6, 0.6),
+                                      frontier_at(0.0, 3.0, 3.0)};
   expect_at(explorer.on_map(past_it, {2.0, 0.0, 0.0}, true, 22.0), 2.0, 0.6);
 }
 
@@ -93,8 +97,10 @@ TEST(Explorer, CountsAGoalTheFollowerReachesOrDropsAsTried) {
     ASSERT_EQ(explorer.tried().size(), 1u);
     EXPECT_NEAR(explorer.tried()[0].x_m, 2.0, 1e-9);
     // The same frontier's goal, a little moved, and another.
-    const std::vector<Frontier> frontiers{frontier_at(2.2, 0.1, 1.0), frontier_at(0.0, 3.0, 3.0)};
-    expect_at(explorer.on_map(frontiers, {1.0, 0.0, 0.0}, true, 22.0), 0.0, 3.0);
+    const std::vector<Frontier> frontiers{frontier_at(2.2, 0.1, 1.0),
+                                          frontier_at(0.0, 3.0, 3.0)};
+    expect_at(explorer.on_map(frontiers, {1.0, 0.0, 0.0}, true, 22.0), 0.0,
+              3.0);
   }
 }
 
@@ -102,14 +108,16 @@ TEST(Explorer, LeavesAGoalOnceOnlyFrontiersItCantSeeAreNearIt) {
   Explorer explorer = exploring({frontier_at(2.0, 0.0, 2.0)});
   Frontier behind_a_wall = frontier_at(2.0, 0.0, 2.0);
   behind_a_wall.goal.reset();
-  expect_at(explorer.on_map({behind_a_wall, frontier_at(0.0, 3.0, 3.0)}, {0.5, 0.0, 0.0}, true,
-                            20.0),
+  expect_at(explorer.on_map({behind_a_wall, frontier_at(0.0, 3.0, 3.0)},
+                            {0.5, 0.0, 0.0}, true, 20.0),
             0.0, 3.0);
 }
 
 TEST(Explorer, ChoosesAgainWhenItsFrontierGoes) {
   Explorer explorer = exploring({frontier_at(2.0, 0.0, 2.0)});
-  expect_at(explorer.on_map({frontier_at(0.0, 3.0, 3.0)}, {0.5, 0.0, 0.0}, true, 20.0), 0.0, 3.0);
+  expect_at(explorer.on_map({frontier_at(0.0, 3.0, 3.0)}, {0.5, 0.0, 0.0}, true,
+                            20.0),
+            0.0, 3.0);
 }
 
 TEST(Explorer, ChoosesAgainWhenTheMapShutsItsGoalOffWithoutCountingItTried) {
@@ -121,10 +129,12 @@ TEST(Explorer, ChoosesAgainWhenTheMapShutsItsGoalOffWithoutCountingItTried) {
 // Not off to the other, to come back for the rest of this one later.
 TEST(Explorer, WaitsForTheNextMapToLookFurtherAlongAFrontierHere) {
   Explorer explorer = exploring({});
-  const std::vector<Frontier> frontiers{frontier_at(0.1, 0.0, 0.0), frontier_at(0.0, 3.0, 3.0)};
+  const std::vector<Frontier> frontiers{frontier_at(0.1, 0.0, 0.0),
+                                        frontier_at(0.0, 3.0, 3.0)};
   EXPECT_FALSE(explorer.on_map(frontiers, kStart, true, 20.0));
   ASSERT_EQ(explorer.tried().size(), 1u);
-  const std::vector<Frontier> past_it{frontier_at(0.1, 0.6, 0.6), frontier_at(0.0, 3.0, 3.0)};
+  const std::vector<Frontier> past_it{frontier_at(0.1, 0.6, 0.6),
+                                      frontier_at(0.0, 3.0, 3.0)};
   expect_at(explorer.on_map(past_it, kStart, true, 21.0), 0.1, 0.6);
 }
 
@@ -140,7 +150,8 @@ TEST(Explorer, GoesBackAfterAFewMapsInARowWithNothingLeft) {
     EXPECT_FALSE(explorer.on_map({}, {2.0, 1.0, 0.0}, true, 20.0));
     EXPECT_EQ(explorer.state(), State::kExploring);
   }
-  const std::optional<Pose2d> back = explorer.on_map({}, {2.0, 1.0, 0.0}, true, 22.0);
+  const std::optional<Pose2d> back =
+      explorer.on_map({}, {2.0, 1.0, 0.0}, true, 22.0);
   EXPECT_EQ(explorer.state(), State::kReturning);
   expect_at(back, kStart.x_m, kStart.y_m);
   EXPECT_EQ(back->yaw_rad, kStart.yaw_rad);
@@ -148,8 +159,8 @@ TEST(Explorer, GoesBackAfterAFewMapsInARowWithNothingLeft) {
 
 TEST(Explorer, GoesBackWhenOutOfTime) {
   Explorer explorer = exploring({frontier_at(2.0, 0.0, 2.0)});
-  const std::optional<Pose2d> back =
-      explorer.on_map({frontier_at(2.0, 0.0, 1.0)}, {1.0, 0.0, 0.0}, true, kTimeBudgetS + 1.0);
+  const std::optional<Pose2d> back = explorer.on_map(
+      {frontier_at(2.0, 0.0, 1.0)}, {1.0, 0.0, 0.0}, true, kTimeBudgetS + 1.0);
   EXPECT_EQ(explorer.state(), State::kReturning);
   expect_at(back, kStart.x_m, kStart.y_m);
 }
@@ -164,10 +175,12 @@ TEST(Explorer, IsDoneOnceBack) {
 TEST(Explorer, TriesGoingBackAgainOnEachMapForAMinuteFromTheFirstDrop) {
   Explorer explorer = going_back();
   const double first_drop_s = 200.0;  // long after it set off
-  for (double now_s = first_drop_s; now_s < first_drop_s + Explorer::kReturnS; now_s += 2.0) {
+  for (double now_s = first_drop_s; now_s < first_drop_s + Explorer::kReturnS;
+       now_s += 2.0) {
     explorer.on_result(false, now_s);
     EXPECT_EQ(explorer.state(), State::kReturning);
-    expect_at(explorer.on_map({}, {1.0, 0.5, 0.0}, true, now_s), kStart.x_m, kStart.y_m);
+    expect_at(explorer.on_map({}, {1.0, 0.5, 0.0}, true, now_s), kStart.x_m,
+              kStart.y_m);
   }
   explorer.on_result(false, first_drop_s + Explorer::kReturnS);
   EXPECT_EQ(explorer.state(), State::kDone);
@@ -187,5 +200,6 @@ TEST(Explorer, ChoosesNothingOnceStopped) {
   Explorer explorer = exploring({frontier_at(2.0, 0.0, 2.0)});
   explorer.stop();
   EXPECT_EQ(explorer.state(), State::kIdle);
-  EXPECT_FALSE(explorer.on_map({frontier_at(0.0, 3.0, 3.0)}, kStart, false, 20.0));
+  EXPECT_FALSE(
+      explorer.on_map({frontier_at(0.0, 3.0, 3.0)}, kStart, false, 20.0));
 }

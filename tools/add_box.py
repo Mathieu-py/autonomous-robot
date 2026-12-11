@@ -7,40 +7,7 @@ import math
 import os
 import sys
 
-OCCUPIED = 0  # black, in map_saver's trinary image
-
-
-def read_yaml_fields(text):
-    """The map's settings as text, which is all map_server's .yaml holds."""
-    fields = {}
-    for line in text.splitlines():
-        if ":" in line:
-            key, value = line.split(":", 1)
-            fields[key.strip()] = value.strip()
-    return fields
-
-
-def read_pgm(data):
-    """Width, height, maxval and the pixels, top row first, of a binary PGM."""
-    tokens, i = [], 0
-    while len(tokens) < 4:
-        if data[i:i + 1] == b"#":
-            i = data.index(b"\n", i) + 1
-        elif data[i:i + 1].isspace():
-            i += 1
-        else:
-            start = i
-            while not data[i:i + 1].isspace():
-                i += 1
-            tokens.append(data[start:i])
-    if tokens[0] != b"P5":
-        raise ValueError("not a binary PGM")
-    width, height, maxval = (int(t) for t in tokens[1:])
-    return width, height, maxval, bytearray(data[i + 1:i + 1 + width * height])
-
-
-def write_pgm(width, height, maxval, pixels):
-    return b"P5\n# CREATOR: add_box.py\n%d %d\n%d\n" % (width, height, maxval) + bytes(pixels)
+from map_files import OCCUPIED, read_map, write_map_like
 
 
 def box_cells(width, height, resolution, origin, x, y, size):
@@ -61,23 +28,12 @@ def box_cells(width, height, resolution, origin, x, y, size):
 
 
 def add_box(source, destination, x, y, size):
-    with open(source + ".yaml") as f:
-        yaml_text = f.read()
-    fields = read_yaml_fields(yaml_text)
-    image = os.path.join(os.path.dirname(source + ".yaml"), fields["image"])
-    with open(image, "rb") as f:
-        width, height, maxval, pixels = read_pgm(f.read())
-    origin = [float(v) for v in fields["origin"].strip("[]").split(",")]
-    cols, rows = box_cells(width, height, float(fields["resolution"]), origin, x, y, size)
-    for row in rows:
-        for col in cols:
-            pixels[row * width + col] = OCCUPIED
-    with open(destination + ".pgm", "wb") as f:
-        f.write(write_pgm(width, height, maxval, pixels))
-    new_image = os.path.basename(destination) + ".pgm"
-    with open(destination + ".yaml", "w") as f:
-        f.write("\n".join(f"image: {new_image}" if line.startswith("image:") else line
-                          for line in yaml_text.splitlines()) + "\n")
+    """Writes the copy; how many cells the box covers."""
+    pixels, origin, resolution_m = read_map(source)
+    height, width = pixels.shape
+    cols, rows = box_cells(width, height, resolution_m, origin, x, y, size)
+    pixels[rows.start:rows.stop, cols.start:cols.stop] = OCCUPIED
+    write_map_like(source, destination, pixels)
     return len(cols) * len(rows)
 
 

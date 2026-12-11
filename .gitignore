@@ -24,9 +24,6 @@ rosbag2_*/
 .DS_Store
 Thumbs.db
 
-# Tool output
-.playwright-mcp/
-
 # Local CAD scripts and their SolidWorks exports
 cad/preview/*.step
 cad/model.py

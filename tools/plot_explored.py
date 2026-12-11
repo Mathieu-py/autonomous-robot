@@ -1,5 +1,5 @@
 """Draws an explored map fitted onto a reference map of the same place, as
-map_compare.py fits it: the reference's floor and walls, the explored walls
+compare_maps.py fits it: the reference's floor and walls, the explored walls
 by how far they lie from the reference's, the goals the robot dropped and
 where its bumper hit (from the run's bag, if given), and where it started.
 Run: python3 tools/plot_explored.py ~/maps/explored ~/maps/room out.png [bag]"""
@@ -8,10 +8,9 @@ import sys
 
 import numpy as np
 
-from add_box import OCCUPIED
 from chart_style import BLUE, GRID, INK, INK_2, ORANGE, plt
-from map_compare import centres, compare, load_map
-from seal_map import FREE
+from compare_maps import centres, compare, load_map
+from map_files import FREE, OCCUPIED
 from standing_drift import rotation_by
 
 # Further than this from the reference's walls, an explored wall isn't one of them.
@@ -49,11 +48,11 @@ def main():
               cmap="Greys", vmin=0, vmax=8, interpolation="nearest")
     walls = centres(cells == OCCUPIED, origin, resolution_m)
     ax.scatter(*walls.T, s=6, marker="s", color=GRID, edgecolors=INK_2, linewidths=0.3,
-               label="The room's map, 29 November: walls (floor shaded)")
+               label="The reference map's walls (floor shaded)")
     explored_walls = fitted(centres(explored[0] == OCCUPIED, *explored[1:]))
     near = distances <= FAR_M
     ax.scatter(*explored_walls[near].T, s=5, color=BLUE,
-               label=f"Explored walls within {FAR_M * 100:.0f} cm of the room's")
+               label=f"Explored walls within {FAR_M * 100:.0f} cm of the reference's")
     ax.scatter(*explored_walls[~near].T, s=5, color=ORANGE,
                label="Explored walls further off")
     if len(sys.argv) == 5:
@@ -67,8 +66,8 @@ def main():
     ax.set_aspect("equal")
     ax.set_xlabel("x (m)")
     ax.set_ylabel("y (m)")
-    ax.set_title(f"{os.path.basename(sys.argv[1])} on {os.path.basename(sys.argv[2])}: "
-                 f"{coverage * 100:.1f}% of its floor mapped", loc="left", color=INK)
+    ax.set_title(f"{coverage * 100:.1f}% of the reference map's floor mapped",
+                 loc="left", color=INK)
     ax.legend(loc="upper left", bbox_to_anchor=(0.0, -0.12), ncol=2, fontsize=9)
     fig.savefig(sys.argv[3], dpi=150, bbox_inches="tight")
 

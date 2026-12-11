@@ -77,23 +77,27 @@ class PathFollower {
     return length_m;
   }
 
-  // The cruising speed with room_m between the bumper and what's beside the path.
+  // The cruising speed with room_m between the bumper and what's beside the
+  // path.
   static double speed_for_room_mps(double room_m) {
-    const double openness =
-        std::clamp((room_m - kTightRoomM) / (kOpenRoomM - kTightRoomM), 0.0, 1.0);
+    const double openness = std::clamp(
+        (room_m - kTightRoomM) / (kOpenRoomM - kTightRoomM), 0.0, 1.0);
     return kTightSpeedMps + openness * (kCruiseSpeedMps - kTightSpeedMps);
   }
 
   // velocity_from's slow-down near the goal: the local planner's top speed.
   double approach_speed_mps(const Pose2d& robot, double cruise_mps) const {
-    return regulated_speed_mps(0.0, distance_m(robot, path_.back()), cruise_mps);
+    return regulated_speed_mps(0.0, distance_m(robot, path_.back()),
+                               cruise_mps);
   }
 
   // From the closest point on, as velocity_from last found it, the path's
   // points up to the first further than distance_m_ahead.
-  std::span<const Pose2d> points_within(const Pose2d& robot, double distance_m_ahead) const {
+  std::span<const Pose2d> points_within(const Pose2d& robot,
+                                        double distance_m_ahead) const {
     size_t end = closest_index_;
-    while (end < path_.size() && distance_m(robot, path_[end]) <= distance_m_ahead) {
+    while (end < path_.size() &&
+           distance_m(robot, path_[end]) <= distance_m_ahead) {
       ++end;
     }
     return std::span(path_).subspan(closest_index_, end - closest_index_);
@@ -103,7 +107,8 @@ class PathFollower {
   template <typename IsBlocked>
   bool is_blocked_within(const Pose2d& robot, double distance_m_ahead,
                          IsBlocked is_blocked) const {
-    return std::ranges::any_of(points_within(robot, distance_m_ahead), is_blocked);
+    return std::ranges::any_of(points_within(robot, distance_m_ahead),
+                               is_blocked);
   }
 
   // From the closest point on, as velocity_from last found it, and past the
@@ -113,12 +118,15 @@ class PathFollower {
   // that far away, but lead back to it.
   template <typename IsBlocked>
   const Pose2d& target_beyond(const Pose2d& robot, double min_distance_m,
-                              double blocked_ahead_m, IsBlocked is_blocked) const {
+                              double blocked_ahead_m,
+                              IsBlocked is_blocked) const {
     const auto near = points_within(robot, blocked_ahead_m);
     const auto blocked = std::ranges::find_if(near, is_blocked);
-    const size_t from = closest_index_ + (blocked == near.end() ? 0 : blocked - near.begin());
+    const size_t from =
+        closest_index_ + (blocked == near.end() ? 0 : blocked - near.begin());
     for (size_t i = from; i < path_.size(); ++i) {
-      if (distance_m(robot, path_[i]) >= min_distance_m && !is_blocked(path_[i])) {
+      if (distance_m(robot, path_[i]) >= min_distance_m &&
+          !is_blocked(path_[i])) {
         return path_[i];
       }
     }
@@ -131,7 +139,8 @@ class PathFollower {
   template <typename IsBlocked>
   static bool is_blocked_toward(const Pose2d& robot, const Pose2d& target,
                                 IsBlocked is_blocked) {
-    const int steps = std::max(1, static_cast<int>(std::ceil(distance_m(robot, target) / 0.02)));
+    const int steps = std::max(
+        1, static_cast<int>(std::ceil(distance_m(robot, target) / 0.02)));
     for (int i = 1; i <= steps; ++i) {
       const double t = static_cast<double>(i) / steps;
       if (is_blocked(Pose2d{robot.x_m + t * (target.x_m - robot.x_m),
@@ -187,8 +196,8 @@ class PathFollower {
     }
     // The arc through the robot and the target, tangent to its heading.
     const double curvature = 2.0 * left_m / (dx * dx + dy * dy);
-    const double speed_mps =
-        regulated_speed_mps(curvature, distance_m(robot, path_.back()), cruise_mps);
+    const double speed_mps = regulated_speed_mps(
+        curvature, distance_m(robot, path_.back()), cruise_mps);
     return {speed_mps, speed_mps * curvature};
   }
 
@@ -216,8 +225,9 @@ class PathFollower {
     if (sharpness > 1.0) {
       speed_mps = std::max(kMinTurningSpeedMps, speed_mps / sharpness);
     }
-    speed_mps = std::min(speed_mps, std::max(kMinApproachSpeedMps,
-                                             stoppable_speed_mps(goal_distance_m)));
+    speed_mps = std::min(
+        speed_mps,
+        std::max(kMinApproachSpeedMps, stoppable_speed_mps(goal_distance_m)));
     // Near the goal the arc can tighten past turning at kTurnRadps.
     return std::min(speed_mps, kTurnRadps / std::abs(curvature));
   }
@@ -225,7 +235,8 @@ class PathFollower {
   // The speed it can stop from within distance_m, after the drive's lag:
   // v x lag + v^2 / (2 x braking) = distance.
   static double stoppable_speed_mps(double distance_m) {
-    return kBrakingMps2 * (std::sqrt(kDriveLagS * kDriveLagS + 2.0 * distance_m / kBrakingMps2) -
+    return kBrakingMps2 * (std::sqrt(kDriveLagS * kDriveLagS +
+                                     2.0 * distance_m / kBrakingMps2) -
                            kDriveLagS);
   }
 
@@ -233,9 +244,11 @@ class PathFollower {
   bool has_arrived(const Pose2d& robot) const {
     const Pose2d& goal = path_.back();
     const double distance = distance_m(robot, goal);
-    const double goal_ahead_m = (goal.x_m - robot.x_m) * std::cos(robot.yaw_rad) +
-                                (goal.y_m - robot.y_m) * std::sin(robot.yaw_rad);
-    return distance < kArriveM || (distance < kGoalToleranceM && goal_ahead_m <= 0.0);
+    const double goal_ahead_m =
+        (goal.x_m - robot.x_m) * std::cos(robot.yaw_rad) +
+        (goal.y_m - robot.y_m) * std::sin(robot.yaw_rad);
+    return distance < kArriveM ||
+           (distance < kGoalToleranceM && goal_ahead_m <= 0.0);
   }
 
   // On the spot, at the full rate.
@@ -247,16 +260,20 @@ class PathFollower {
   // limit so the ramp keeps up.
   static Velocity turning_onto(double angle_rad) {
     const double braking_radps2 = 0.8 * VelocityRamp::kTurnAccelRadps2;
-    const double stoppable_radps = std::sqrt(2.0 * braking_radps2 * std::abs(angle_rad));
-    return {0.0, std::copysign(std::min(kSpotTurnRadps, stoppable_radps), angle_rad)};
+    const double stoppable_radps =
+        std::sqrt(2.0 * braking_radps2 * std::abs(angle_rad));
+    return {0.0, std::copysign(std::min(kSpotTurnRadps, stoppable_radps),
+                               angle_rad)};
   }
 
   // Facing the goal's heading, and turning slowly enough that the ramp's stop
   // ends there too: a pose correction can bring the goal within reach while
   // pure pursuit turns at full rate toward it (9 December 2026: 12 degrees
   // past).
-  bool is_facing_goal_heading(const Pose2d& robot, double sent_turn_radps) const {
-    const double stopping_turn_rad = sent_turn_radps * std::abs(sent_turn_radps) /
+  bool is_facing_goal_heading(const Pose2d& robot,
+                              double sent_turn_radps) const {
+    const double stopping_turn_rad = sent_turn_radps *
+                                     std::abs(sent_turn_radps) /
                                      (2.0 * VelocityRamp::kTurnAccelRadps2);
     const double error_rad = goal_heading_error_rad(robot);
     return std::abs(error_rad) < kGoalYawToleranceRad &&

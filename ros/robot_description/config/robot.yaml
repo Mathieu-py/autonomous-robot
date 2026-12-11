@@ -1,5 +1,6 @@
 # Drive geometry, the one copy: read by pico_bridge, wheel_odometry, the URDF,
-# tools/plot_teleop.py and, for ticks_per_rev and the limits, the firmware build.
+# tools/plot_teleop.py and, but for the diameter and separation, the firmware
+# build.
 # Diameter and separation are as the wheels roll on the floor (floor check,
 # 2026-11-25); calipers give 0.068 and 0.180.
 /**:

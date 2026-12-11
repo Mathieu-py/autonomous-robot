@@ -1,7 +1,6 @@
 #include <cstdio>
 #include <optional>
 
-#include "bench/imu_test.h"
 #include "bench/mode.h"
 #include "bench/motor_tests.h"
 #include "devices/encoder.h"
@@ -14,7 +13,7 @@
 #include "hardware/gpio.h"
 #include "hardware/watchdog.h"
 #include "periodic_timer.h"
-#include "pi_lines.h"
+#include "pi_protocol.h"
 #include "pico/cyw43_arch.h"
 #include "pico/stdio_usb.h"
 #include "pico/stdlib.h"
@@ -195,12 +194,6 @@ int main() {
   Imu imu;
   const char* imu_error = imu.start(i2c0, kImuSdaPin, kImuSclPin);
   const bool has_imu = imu_error == nullptr;
-  if (kMode == Mode::kImuTest) {
-    if (!has_imu) {
-      halt(imu_error);
-    }
-    run_imu_test(imu);
-  }
 
   // Last: a hang now reboots the Pico, motors stopped.
   const bool was_rebooted_by_watchdog = watchdog_caused_reboot();

@@ -1,37 +1,79 @@
 # Autonomous Mobile Robot
 
-A small differential-drive robot, with its software written layer by layer: motor firmware, wheel odometry and an EKF, LiDAR mapping, path planning, obstacle avoidance and frontier exploration. The goal is one unedited take where the robot maps a room it has never seen, then drives to any point clicked on the map.
+[![Tests](https://github.com/Mathieu-py/autonomous-robot/actions/workflows/tests.yml/badge.svg)](https://github.com/Mathieu-py/autonomous-robot/actions/workflows/tests.yml)
 
-It runs ROS 2 Jazzy on a Raspberry Pi 5, with a Raspberry Pi Pico 2 W handling motor control and an RPLIDAR C1 for mapping.
+A small robot that explores a room it has never seen, maps it, and returns to where it started. It can then drive to any point clicked on the map.
 
-## Status
+It runs ROS 2 Jazzy on a Raspberry Pi 5, with a Raspberry Pi Pico 2 W controlling the motors and an RPLIDAR C1 for mapping. The chassis is 3D-printed, and most of the software is written from scratch, from the motor firmware to choosing where to explore next.
 
-As of 8 December 2026:
+![Map of a room with several connecting areas, its walls drawn in blue and orange over shaded floor](results/exploration/2026-12-10-run08-second-room.png)
 
-- **Parts:** ordered and received.
-- **Simulation:** ROS 2 Jazzy, Gazebo and Nav2 run under WSL2. The Nav2 TurtleBot demo reaches its goals at about real time.
-- **Hardware:** every part passed its [bench tests](docs/bench-tests.md). The robot is built and drives on the floor on its own battery: PID speed control with bumper, low-battery, stall and watchdog stops on the Pico, and ROS 2 on the Pi, which powers itself off when the battery runs low.
-- **Milestones:** [milestone 1](docs/milestone-1.md) (drive it), [milestone 2](docs/milestone-2.md) (know where it is), [milestone 3](docs/milestone-3.md) (see), [milestone 4](docs/milestone-4.md) (go places) and [milestone 5](docs/milestone-5.md) (don't hit things) are finished, and [milestone 6](docs/milestone-6.md) (explore) is under way: after a 1 m square, the robot's own EKF knows where it ended to within 0.2–0.9° and 8–15 mm over three days; its first map of a room, from the LiDAR and SLAM Toolbox, matches a tape measure to within 4 cm; and our own A* planner and pure-pursuit follower drive it to five goals across that room within 1% of Nav2's time and path length, and now go round what isn't on the map: 119 of 120 goals over 24 tours with obstacles in the way, by the last tours stopping within 1.3 cm and 0.9° of each goal. It now explores a room it has no map of and comes back to its start: in the simulator, mapping about 96% of the floor, and in the real room, 97% in under 5 minutes, going round a box put on its path, and since, at up to twice the speed, in a minute and a half, ending exactly on its start mark. Each milestone ends with a measurement written up in this repo.
+*A map the robot made on its own in 2 min 36 s. Blue walls match the map it made the day before, and orange ones don't. The title's 90.1% counts floor seen through windows, which the robot can't reach.*
 
-## Documents
+## Results
 
-- [build-plan.md](docs/build-plan.md): the final demo, milestones, schedule, computing setup, safety and risks
-- [parts-list.md](docs/parts-list.md): exact parts and prices, compatibility checks and wiring
-- [bench-tests.md](docs/bench-tests.md): step-by-step checks for each part, with results
-- [pi-setup.md](docs/pi-setup.md): ROS 2 on the robot's Pi, the Pico's USB link, and networking with the laptop
-- [milestone-1.md](docs/milestone-1.md): milestone 1 write-up: speed control, safety stops and teleop, with measurements
-- [milestone-2.md](docs/milestone-2.md): milestone 2 write-up: wheel odometry, our EKF against robot_localization, and the square tests
-- [milestone-3.md](docs/milestone-3.md): milestone 3 write-up: the LiDAR and its mount, the laser's frame, and the first map checked with a tape measure
-- [milestone-4.md](docs/milestone-4.md): milestone 4 write-up: localizing on a saved map, Nav2 as the yardstick, and our own A* planner and pure-pursuit follower driven against it
-- [milestone-5.md](docs/milestone-5.md): milestone 5 write-up: local avoidance, the bumper back-up and our safety stop, against Nav2's collision monitor, and arriving within a centimetre
-- [milestone-6.md](docs/milestone-6.md): milestone 6, in progress: frontier exploration, replanning as the map grows, a simulator that explores, and the first exploration of the real room
-- [results/](results/README.md): test data, logs and charts, such as PID step responses
-- [tools/](tools/): helper scripts, such as `plot_pid.py` for charting a PID log
+Each milestone ends with a measurement. The first five are finished; for the sixth, an unedited video of the whole demo is next.
+
+| Milestone | Result |
+| --- | --- |
+| [1. Drive](docs/milestone-1.md) | Each wheel holds 1.000 rev/s, overshooting by no more than one encoder step (1%) |
+| [2. Know where it is](docs/milestone-2.md) | After a 1 m square, its EKF is off by 8–15 mm and 0.2–0.9° on average; the standard `robot_localization` package by 16–25 mm and 0.8–1.3° |
+| [3. Map a room](docs/milestone-3.md) | Five distances on its first map agree with a tape measure to within 4 cm |
+| [4. Drive to a goal](docs/milestone-4.md) | Five goals in 122.9 s, against 122.0 s for Nav2, the standard ROS 2 navigation stack (one run each) |
+| [5. Avoid obstacles](docs/milestone-5.md) | 119 of 120 goals reached around obstacles missing from its map; Nav2, not tuned for the room, reached 12 of 20 |
+| [6. Explore](docs/milestone-6.md) | Mapped all 35.6 m² it could reach of the room above, and stopped within 2 cm of its start |
+
+## What's written here
+
+| Part | Written for this project | Reused |
+| --- | --- | --- |
+| Motor control | Speed control, safety stops, the link to ROS | Pico SDK, Raspberry Pi's encoder counter |
+| Localization | Wheel odometry, EKF | SLAM Toolbox |
+| Mapping | – | SLAM Toolbox, Slamtec's LiDAR driver |
+| Navigation | A* planner, path follower, obstacle avoidance, safety stop | – |
+| Exploration | Frontier explorer | – |
+
+`robot_localization` and Nav2 are used only for comparison.
+
+## How it works
+
+```mermaid
+flowchart LR
+    pico["Pico 2 W<br>motors, encoders, IMU"] <-->|USB| bridge[pico_bridge]
+    bridge -->|wheels| odometry[wheel_odometry]
+    bridge -->|gyro| ekf[robot_ekf]
+    odometry --> ekf
+    ekf -->|pose| slam[SLAM Toolbox]
+    lidar[RPLIDAR C1] -->|scans| slam
+    slam -->|map| planner["planner<br>and explorer"]
+    planner -->|path| follower["follower<br>and avoidance"]
+    lidar -->|scans| follower
+    follower -->|speed| safety[safety stop]
+    safety -->|speed| bridge
+```
+
+## Repository
+
+| Folder | Contents |
+| --- | --- |
+| [firmware/](firmware/) | The Pico's C++ firmware |
+| [ros/](ros/) | Five ROS 2 packages: the Pico bridge, wheel odometry, the EKF, navigation, and the robot's description and launch files |
+| [tools/](tools/) | Python scripts for measuring, plotting and simulating |
+| [results/](results/README.md) | Test data, charts and maps |
+| [cad/](cad/) | Chassis dimensions and 3D-print files |
+| [docs/](docs/) | Write-ups and setup guides |
 
 ## Tests
 
 Every suite runs on GitHub on each push ([tests.yml](.github/workflows/tests.yml)). To run them yourself:
 
-- Firmware logic, on the laptop (needs `libgtest-dev`): `cmake -S firmware/tests -B firmware/tests/build && cmake --build firmware/tests/build && ctest --test-dir firmware/tests/build`
-- Python tools (needs `python3-numpy`, `python3-matplotlib`, `python3-yaml` and `python3-pytest`; the tools that read recordings also need ROS 2 sourced): `python3 -m pytest tools/tests`
-- ROS packages: `colcon test` from `~/robot_ws`, as in [pi-setup.md](docs/pi-setup.md) section 2.
+- **Firmware logic**, on a computer (needs `libgtest-dev`): `cmake -S firmware/tests -B firmware/tests/build && cmake --build firmware/tests/build && ctest --test-dir firmware/tests/build`
+- **Python tools** (needs `python3-numpy`, `python3-matplotlib`, `python3-yaml` and `python3-pytest`): `python3 -m pytest tools/tests`
+- **ROS packages:** `colcon test` from the workspace, as in [pi-setup.md](docs/pi-setup.md#2-the-robots-packages)
+
+## Documents
+
+- [build-plan.md](docs/build-plan.md): the final demo, milestones and design choices
+- [parts-list.md](docs/parts-list.md): parts, prices, compatibility and wiring
+- [bench-tests.md](docs/bench-tests.md): how each part was checked before assembly
+- [pi-setup.md](docs/pi-setup.md): setting up and running the robot

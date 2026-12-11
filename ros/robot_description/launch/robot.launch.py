@@ -1,6 +1,6 @@
 """The robot's frames, wheel odometry, two EKFs side by side (robot_localization's
 and ours, which publishes the odom -> base_link transform) and the LiDAR, its
-scans re-stamped to when they were taken (tools/scan_restamp.py). pico_bridge
+scans re-stamped to when they were taken (scripts/scan_restamp.py). pico_bridge
 runs separately, as a service. A node that dies restarts."""
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument

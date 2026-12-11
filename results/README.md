@@ -1,12 +1,8 @@
 # Results
 
-Test data, logs and charts from the robot. Bench-test procedures and pass/fail results are in [docs/bench-tests.md](../docs/bench-tests.md); this folder holds the raw data behind firmware tests.
+The data behind the numbers in the [milestone write-ups](../docs/), from PID tuning to exploring a room.
 
-## Naming
-
-`YYYY-MM-DD-runNN-<load>-<speed>-<what changed>`, with the CSV and its chart sharing a name. Run numbers count up within each folder and are zero-padded so they sort in order. `<load>` is `no-load` (wheels lifted) or `fingers-on` (light finger pressure on both wheels); `<speed>` is the test target in revolutions per second; `<what changed>` names the change since the previous run.
-
-CSVs are kept exactly as the firmware logged them, header included.
+Files are named by date, run number and what was tested or changed, and a run's files share a name. Run numbers count up within a folder. In the PID, safety and teleop runs, `no-load` means the wheels were lifted and `fingers-on` that a finger pressed lightly on each.
 
 ## PID speed loop ([pid/](pid/))
 
@@ -24,7 +20,7 @@ Every run: 12 V bench supply with a 1.5 A limit, and the test sequence target fo
 - Runs 04–06: the ramped setpoint for the end of the coming 20 ms. Each measured speed covers the previous 20 ms, so the two are about 30 ms apart, and during ramps the charts make the wheels look about 0.15 rev/s behind when they were really on the ramp or slightly ahead of it.
 - Runs 07–08: the ramped setpoint at the middle of the 20 ms the speed was measured over, so the two line up in time.
 
-From run 09 on, the firmware names this column `setpoint` instead of `target`; it means the same as in runs 07–08.
+Run 09's file names this column `setpoint`; it means the same as in runs 07–08.
 
 | Run | Controller | Load, target | Result |
 | --- | --- | --- | --- |
@@ -36,8 +32,7 @@ From run 09 on, the firmware names this column `setpoint` instead of `target`; i
 | [06](pid/2026-11-09-run06-no-load-1.0rps-measured-gains.png) ([CSV](pid/2026-11-09-run06-no-load-1.0rps-measured-gains.csv)) | Measured per motor (see motor identification): kS 0.01, kV 0.35, kA 0.017, kP 0.28, kI 5.5 | No load, 1.0 rev/s | Same 1.11–1.13 peak, so kA was not the cause. The real cause was timing: the controller compared each speed reading, an average over the last 20 ms, with the setpoint for the end of the next 20 ms, so during ramps it pushed the wheels about 0.15 rev/s ahead. A simulation using the measured motor model reproduced this run (peak 1.119, settled about 260 ms). |
 | [07](pid/2026-11-09-run07-no-load-1.0rps-aligned-timing.png) ([CSV](pid/2026-11-09-run07-no-load-1.0rps-aligned-timing.csv)) | As run 06, with the timing aligned | No load, 1.0 rev/s | Peak 1.011 in both directions, one encoder step (0.02 rev/s) above the target, so no real overshoot. The wheels follow the ramp within 0.035 rev/s and are settled when it ends, about 230 ms after the command. Steady speed 1.000 on both wheels, matching the simulation. |
 | [08](pid/2026-11-09-run08-fingers-on-1.0rps-aligned-timing.png) ([CSV](pid/2026-11-09-run08-fingers-on-1.0rps-aligned-timing.csv)) | As run 07 | Fingers on, 1.0 rev/s | Held both wheels at 1.000 rev/s, the second taking about 0.38 power against 0.35 unloaded. Worst sample 3% slow and none beyond 4%, against run 02's worst of 7% with 3 samples beyond 4% (as a fraction of each run's target; finger pressure can't be matched exactly between runs). No visible dips. |
-| [09](pid/2026-11-09-run09-no-load-1.0rps-refactor-check.png) ([CSV](pid/2026-11-09-run09-no-load-1.0rps-refactor-check.csv)) | As run 07, after splitting the firmware into modules | No load, 1.0 rev/s | Same as run 07: peak 1.011 in both directions, steady 1.000 on both wheels at 0.349 power (0.347 in run 07), worst ramp tracking error 0.033 (0.035). The refactor didn't change the behaviour. |
-| [10](pid/2026-11-09-run10-no-load-1.0rps-naming-and-format-check.png) ([CSV](pid/2026-11-09-run10-no-load-1.0rps-naming-and-format-check.csv)) | As run 09, after the naming pass and clang-format | No load, 1.0 rev/s | Same as runs 07 and 09: peak 1.011, steady 1.000 at 0.349 power, worst ramp tracking error 0.023. |
+| [09](pid/2026-11-09-run09-no-load-1.0rps-split-into-modules.png) ([CSV](pid/2026-11-09-run09-no-load-1.0rps-split-into-modules.csv)) | As run 07, after splitting the firmware into modules | No load, 1.0 rev/s | Same as run 07: peak 1.011, steady 1.000 at 0.349 power, worst ramp tracking error 0.023. |
 
 Runs 01 and 03 were copied from the serial output in the terminal; the rest are from PuTTY logs.
 
@@ -66,7 +61,7 @@ Logged at 50 Hz in the firmware's safety test mode (`kMode = Mode::kSafetyTest`)
 
 | Run | Checks done | Result |
 | --- | --- | --- |
-| [01](safety/2026-11-09-run01-no-load-1.0rps-bumpers-and-holds.png) ([CSV](safety/2026-11-09-run01-no-load-1.0rps-bumpers-and-holds.csv)) | Bumpers, several times; a wheel held by hand | Every bumper press stopped both motors at once and cleared at the next pause. Holding a wheel saturated its power at 0.95 and hit the bench supply's 1.5 A limit; the supply's voltage then sagged from 11.9 to about 10.7 V and the low-battery cutoff stopped the motors, about 1 s in. The wheel was still turning at about 0.45 rev/s, so the stall check (below 0.05 rev/s for 0.5 s) didn't trigger. Not yet tested: the low-battery cutoff from a deliberate voltage change, and the stall check. |
+| [01](safety/2026-11-09-run01-no-load-1.0rps-bumpers-and-holds.png) ([CSV](safety/2026-11-09-run01-no-load-1.0rps-bumpers-and-holds.csv)) | Bumpers, several times; a wheel held by hand | Every bumper press stopped both motors at once and cleared at the next pause. Holding a wheel saturated its power at 0.95 and hit the bench supply's 1.5 A limit; the supply's voltage then sagged from 11.9 to about 10.7 V and the low-battery cutoff stopped the motors, about 1 s in. The wheel was still turning at about 0.45 rev/s, so the stall check (below 0.05 rev/s for 0.5 s) didn't trigger. |
 | [02](safety/2026-11-09-run02-no-load-1.0rps-battery-and-stall.png) ([CSV](safety/2026-11-09-run02-no-load-1.0rps-battery-and-stall.csv)) | Supply lowered to 10.3 V; wheels held by hand; an encoder's ground unplugged (not in this log) | Lowering the supply stopped both motors at 10.50 V (filtered) with the wheels at full speed, and it cleared once the supply was back above 11.0 V. Each firm hold stopped the wheel within about 0.3 s, through the low-battery cutoff again: the 1.5 A limit sags the supply faster than the 0.5 s stall check. Unplugging an encoder's ground mid-run, so its speed reads 0 at high power, triggered the stall check (seen in PuTTY; not in this log). |
 
 Wheels lifted, 12 V bench supply with a 1.5 A limit, battery voltage read through the 33k/10k divider from the same supply.
@@ -153,7 +148,7 @@ What the runs show:
 
 ## Maps ([maps/](maps/))
 
-Maps from SLAM Toolbox (`ros2 launch robot_description slam.launch.py`, with `ros/robot_description/config/slam.yaml`), built on the Pi while driving by teleop at 0.1 m/s and 0.5 rad/s, and saved from the laptop with `ros2 run nav2_map_server map_saver_cli -f <name>`. Each map is a `.pgm` image with its `.yaml` (5 cm cells, and where the image sits in the `map` frame), plus a `.png` marking the tape checks, which GitHub can show.
+Maps from SLAM Toolbox (`ros2 launch robot_description slam.launch.py`, with `ros/robot_description/config/slam.yaml`), built on the Pi while driving by teleop at 0.1 m/s and 0.5 rad/s, and saved from the laptop with `ros2 run nav2_map_server map_saver_cli -f <name>`. Each map is a `.pgm` image with its `.yaml` (5 cm cells, and where the image sits in the `map` frame), plus a `.png` that GitHub can show.
 
 Distances in the room were measured with a tape at about the laser's height, 15 cm up, and are approximate rather than exact to the centimetre. On the map, a wall's position is the average column of its occupied cells over the rows listed in the `-tape.csv`, and a distance is the gap between two walls; a box's size is the distance between the centres of its outermost cells.
 
@@ -218,79 +213,78 @@ Runs 02 and 03's goals ([chart](nav/2026-11-30-run02-run03-ours-vs-nav2.png)):
 
 ![Both stacks' planned paths to the room goals in the loopback simulator](nav/2026-11-30-sim-plans-ours-vs-nav2.png)
 
-**Milestone 5, 6–9 December 2026:** the room's goals with things in the way that aren't on the map ([milestone 5](../docs/milestone-5.md)). On 6 December, a box about 50 cm wide, off-centre, 85 cm ahead of the start mark; from 7 December, a globe 45 cm wide in its place and a post about 10 cm wide on the way to goal 1. Tours named `bumper` add a low object under the LiDAR's plane, for the bumper. Each tour from 7 December on was recorded on the Pi into `~/bags/` (outside the repo); `tools/standing_drift.py` reads them. Times and paths are given only for tours that reached all five goals; Nav2's paths were also shorter where it gave up. 7 December's run 02 was dropped, as its first goal was lost before the stack was listening.
+**Milestone 5, 6–9 December 2026:** the room's goals with things in the way that aren't on the map ([milestone 5](../docs/milestone-5.md)). On 6 December, a box about 50 cm wide, off-centre, 85 cm ahead of the start mark; from 7 December, a globe 45 cm wide in its place and a post about 10 cm wide on the way to goal 1. Tours are named for what was in the way: `box`, `globe` (and the post), and `bumper` for a low object added under the LiDAR's plane. Each tour from 7 December on was recorded on the Pi into `~/bags/` (outside the repo); `tools/standing_drift.py` reads them. Times and paths are given only for tours that reached all five goals; Nav2's paths were also shorter where it gave up. One tour on 7 December isn't kept, as its first goal was lost before the stack was listening.
 
-| Run | What | Reached | Time | Path / straight lines | Stopped from the goals |
-| --- | --- | --- | --- | --- | --- |
-| [6 Dec 00](nav/2026-12-06-run00-ours-box.csv) | Ours, 50 cm box on the way to goal 1 | 5 of 5 | 109.7 s | 16.45 / 13.30 m (+24%) | 4.5–5.3 cm, 2.9–6.4° |
-| [6 Dec 01](nav/2026-12-06-run01-ours-box.csv) | Ours, box, with a person stepping in its way | 5 of 5 | 128.3 s | 17.73 / 13.25 m (+34%) | 4.5–5.3 cm, 3.5–13.9° |
-| [6 Dec 02](nav/2026-12-06-run02-ours-bumper.csv) | Ours, box and a low object; the bumper hit it, and it turned before backing up | 5 of 5 | 114.6 s | 16.77 / 13.21 m (+27%) | 3.8–6.3 cm, 2.6–13.1° |
-| [6 Dec 03](nav/2026-12-06-run03-nav2-box.csv) | Nav2, box; goal 1 failed in the gap beside it | 4 of 5 | – | – | 4.1–4.3 cm, 0.1–7.9° |
-| [6 Dec 04](nav/2026-12-06-run04-ours-bumper.csv) | Ours, box and a low object, the back-up fixed | 5 of 5 | 121.1 s | 16.70 / 13.29 m (+26%) | 3.5–7.9 cm, 5.3–10.9° |
-| [6 Dec 05](nav/2026-12-06-run05-ours-bumper.csv) | Ours, box and a low object; goal 3 failed after a 25 cm localization jump | 4 of 5 | – | – | 4.2–5.0 cm, 4.1–9.1° |
-| [7 Dec 01](nav/2026-12-07-run01-ours-bumper.csv) | Ours, globe, post and a low object | 5 of 5 | 113.5 s | 17.29 / 13.32 m (+30%) | 4.2–5.3 cm, 2.9–10.9° |
-| [7 Dec 03](nav/2026-12-07-run03-ours-bumper.csv) | Ours, globe, post and a low object; one bumper hit | 5 of 5 | 120.9 s | 17.39 / 13.29 m (+31%) | 4.0–7.2 cm, 3.9–13.7° |
-| [7 Dec 04](nav/2026-12-07-run04-ours-bumper.csv) | Ours, globe, post and a low object; one bumper hit | 5 of 5 | 122.8 s | 17.70 / 13.22 m (+34%) | 4.0–4.9 cm, 2.2–5.0° |
-| [7 Dec 05](nav/2026-12-07-run05-ours-bumper.csv) | Ours, globe, post and a low object; one bumper hit | 5 of 5 | 122.6 s | 17.46 / 13.29 m (+31%) | 4.0–6.4 cm, 2.7–7.0° |
-| [7 Dec 06](nav/2026-12-07-run06-ours-box.csv) | Ours, globe and post | 5 of 5 | 108.8 s | 16.74 / 13.29 m (+26%) | 4.4–8.6 cm, 3.6–6.7° |
-| [7 Dec 07](nav/2026-12-07-run07-ours-box.csv) | Ours, globe and post | 5 of 5 | 120.1 s | 17.64 / 13.27 m (+33%) | 4.4–4.9 cm, 4.3–13.7° |
-| [7 Dec 08](nav/2026-12-07-run08-ours-box.csv) | Ours, globe and post | 5 of 5 | 111.0 s | 17.49 / 13.28 m (+32%) | 3.9–4.5 cm, 2.3–4.5° |
-| [7 Dec 09](nav/2026-12-07-run09-nav2-box.csv) | Nav2, globe and post; goals 2, 3 and 5 failed, in the gap above the globe | 2 of 5 | – | – | 3.1–4.1 cm, 6.0–8.9° |
-| [7 Dec 10](nav/2026-12-07-run10-nav2-box.csv) | Nav2, globe and post; goals 2 and 3 failed | 3 of 5 | – | – | 3.8–4.1 cm, 4.3–9.4° |
-| [7 Dec 11](nav/2026-12-07-run11-nav2-box.csv) | Nav2, globe and post; goals 2 and 3 failed | 3 of 5 | – | – | 3.6–4.1 cm, 6.6–8.7° |
-| [7 Dec 12](nav/2026-12-07-run12-ours-box.csv) | Ours, arriving within 2 cm and slowing into the heading | 5 of 5 | 118.2 s | 17.41 / 13.38 m (+30%) | 0.9–1.5 cm, 2.9–3.7° |
-| [7 Dec 13](nav/2026-12-07-run13-ours-box.csv) | Ours, as run 12 | 5 of 5 | 116.8 s | 17.38 / 13.35 m (+30%) | 0.4–2.1 cm, 3.0–3.8° |
-| [7 Dec 14](nav/2026-12-07-run14-ours-box.csv) | Ours, as run 12 | 5 of 5 | 114.0 s | 17.46 / 13.35 m (+31%) | 1.2–4.4 cm, 0.1–3.8° |
-| [7 Dec 15](nav/2026-12-07-run15-ours-box.csv) | Ours, allowing for its lag; new localization settings | 5 of 5 | 115.6 s | 17.11 / 13.36 m (+28%) | 1.3–2.0 cm, 0.1–0.9° |
-| [7 Dec 16](nav/2026-12-07-run16-ours-box.csv) | Ours, as run 15 | 5 of 5 | 118.8 s | 17.30 / 13.37 m (+29%) | 1.1–2.6 cm, 0.0–0.7° |
-| [7 Dec 17](nav/2026-12-07-run17-ours-box.csv) | Ours, as run 15 | 5 of 5 | 112.9 s | 16.90 / 13.36 m (+26%) | 1.3–2.1 cm, 0.0–0.4° |
-| [7 Dec 18](nav/2026-12-07-run18-ours-box.csv) | Ours, arriving within 1 cm | 5 of 5 | 110.5 s | 16.35 / 13.38 m (+22%) | 0.3–1.4 cm, 0.2–0.5° |
-| [7 Dec 19](nav/2026-12-07-run19-ours-box.csv) | Ours, as run 18 | 5 of 5 | 116.1 s | 16.73 / 13.38 m (+25%) | 0.3–2.8 cm, 0.2–0.6° |
-| [7 Dec 20](nav/2026-12-07-run20-ours-box.csv) | Ours, as run 18 | 5 of 5 | 113.1 s | 16.64 / 13.38 m (+24%) | 0.2–0.7 cm, 0.4–0.5° |
-| [8 Dec 01](nav/2026-12-08-run01-ours-box.csv) | Ours, our EKF holding a standing robot's position | 5 of 5 | 114.4 s | 17.18 / 13.39 m (+28%) | 0.3–0.5 cm, 0.0–0.4° |
-| [8 Dec 02](nav/2026-12-08-run02-ours-box.csv) | Ours, as 8 December run 01 | 5 of 5 | 111.9 s | 16.72 / 13.37 m (+25%) | 0.4–1.3 cm, 0.1–0.8° |
-| [8 Dec 03](nav/2026-12-08-run03-ours-box.csv) | Ours, as 8 December run 01 | 5 of 5 | 113.5 s | 16.65 / 13.38 m (+24%) | 0.3–0.4 cm, 0.1–0.9° |
-| [9 Dec 01](nav/2026-12-09-run01-ours.csv) | Ours, scans re-stamped, localization matching while still, settling at each goal | 5 of 5 | 119.5 s | 17.25 / 13.39 m (+29%) | 0.2–0.7 cm, 0.3–11.8° |
-| [9 Dec 02](nav/2026-12-09-run02-ours.csv) | Ours, as 9 December run 01 | 5 of 5 | 113.5 s | 16.29 / 13.39 m (+22%) | 0.4–1.0 cm, 0.0–1.5° |
-| [9 Dec 03](nav/2026-12-09-run03-ours.csv) | Ours, as 9 December run 01 | 5 of 5 | 115.5 s | 17.04 / 13.37 m (+27%) | 0.5–1.1 cm, 0.3–1.6° |
-| [9 Dec 04](nav/2026-12-09-run04-ours.csv) | Ours, braking for each goal from full speed | 5 of 5 | 107.1 s | 16.66 / 13.38 m (+25%) | 1.3–2.0 cm, 0.0–2.0°, before its creep |
-
-- **Going round:** ours reached 139 of 140 goals over its 28 tours; Nav2 12 of 20 over its 4, held up in gaps beside the obstacles that ours went through, where Regulated Pure Pursuit's collision check reported a collision ahead. On goal 1, the one both started from the same place each time, ours took 24.4 s on average on 7 December (runs 01–08) and Nav2 26.7 s (runs 09–11).
-- **Ending on the mark:** by hand, from the bumper's tip to the start mark at the end of each tour: about 7–10 cm until 7 December's run 08, then 4.7–6.7 cm (runs 12–14), 3.6–4.5 cm (15–17), 2.5–3.0 cm (18–20), 3.2 cm (8 December, 01–03), all of it forward and to the right, 1.5–2.1 cm (9 December, 01–03), 0–0.5 cm forward and 1.5–2 cm right, and 1.6 cm (9 December, 04).
-- **Scan times:** the LiDAR's scans were stamped about 80 ms before they were taken, so SLAM Toolbox placed each one where the robot had been 80 ms before ([pi-setup section 9](../docs/pi-setup.md#9-the-lidar)). `tools/scan_lag.py`, which lines each scan's heading through a turn up with the EKF's, read 75–85 ms over 32 turns on four tours on 7–8 December, and medians of −5 to +5 ms on 9 December's three, re-stamped. Replaying 8 December's tours through localization offline, matching a scan while standing still moved each end pose 2.0–2.4 cm forward, toward what was measured by hand; on the robot, the forward part went from 2.5–3 cm to 0–0.5 cm.
-- **9 December, run 01, goal 1:** 11.8° past the heading. A localization correction brought the goal within reach while the robot turned at full rate toward it, and it stopped commanding the turn there; the ramp's stop carried it on. It now stops only once its turn is slow enough to stop within the heading.
-- **9 December, run 04:** braking for each goal, at full speed until about 7 cm out, rather than slowing over the last 40 cm ([milestone 5](../docs/milestone-5.md#changed-after-the-milestone)): 107.1 s against 113.5–119.5 s for runs 01–03. `goal_runs.py` reads each stop once the robot has stood still for 1 s, which is now during the follower's wait before it creeps the last centimetres, so its 1.3–2.0 cm are from before the creep.
-
-## Exploring ([maps/](maps/))
-
-The robot exploring the room on its own, from no map ([milestone 6](../docs/milestone-6.md), [pi-setup section 15](../docs/pi-setup.md#15-exploring-a-room)): SLAM Toolbox maps, and our planner drives from frontier to frontier until none is left, then back to the start. The explored map is saved with `map_saver_cli`, compared with `tools/map_compare.py` against the room's map from 29 November (`~/maps/room`, outside the repo), and drawn on it with `tools/plot_explored.py`. Each run is recorded on the Pi into `~/bags/` (outside the repo). Run 01 was started again as run 02; runs 04 and 05 weren't kept, and 05's battery ran low after 92 s.
-
-| Run | What | Time | Path | Goals | Floor mapped | Ended from the start mark |
+| Run | Date | What | Reached | Time | Path / straight lines | Stopped from the goals |
 | --- | --- | --- | --- | --- | --- | --- |
-| [9 Dec 02](maps/2026-12-09-explore-02.png) | The room, with furniture moved and a box put in its way | 399 s | 46.9 m | 28: 14 reached, 4 left as their frontiers went, 10 dropped | 97.0% | 1.5 cm, by hand |
-| [9 Dec 03](maps/2026-12-09-explore-03.png) | As run 02, with bumper hits kept as walls | 260 s to `No frontier left` | 29.7 m | 24: 16 reached, 8 left, none dropped | 97.0% | Didn't get back: no path it would plan from beside the couch |
-| [9 Dec 06](maps/2026-12-09-explore-06.png) | As run 03, keeping 15.7 cm from walls rather than 18.2, backing up 20 cm by odometry, and a box put on its path | 263 s | 29.4 m | 27: 13 reached, 12 left, 2 dropped | 97.2% | 0.2 cm, by hand |
-| 9 Dec 07 ([map](maps/2026-12-09-explore-07.pgm)) | A second room it had never been in, about 11 by 12 m, with people walking about | 677 s | 94.2 m | 52: 34 reached, 17 left, 1 dropped | 51 m²; no earlier map to compare | 1 cm, by hand |
-| [10 Dec 01](maps/2026-12-10-explore-01.png) | The first room, leaving what it can't reach, at up to 0.4 m/s rather than 0.2 | 88 s | 16.0 m | 14, none dropped | 92.1% | Exactly on it, by hand |
-| [10 Dec 02](maps/2026-12-10-explore-02.png) | As run 01 | 85 s | 16.7 m | 10, none dropped | 96.1% | Exactly on it, by hand |
+| [04](nav/2026-12-06-run04-ours-box.csv) | 6 Dec | Ours, 50 cm box on the way to goal 1 | 5 of 5 | 109.7 s | 16.45 / 13.30 m (+24%) | 4.5–5.3 cm, 2.9–6.4° |
+| [05](nav/2026-12-06-run05-ours-box-person.csv) | 6 Dec | Ours, box, with a person stepping in its way | 5 of 5 | 128.3 s | 17.73 / 13.25 m (+34%) | 4.5–5.3 cm, 3.5–13.9° |
+| [06](nav/2026-12-06-run06-ours-box-bumper.csv) | 6 Dec | Ours, box and a low object; the bumper hit it, and it turned before backing up | 5 of 5 | 114.6 s | 16.77 / 13.21 m (+27%) | 3.8–6.3 cm, 2.6–13.1° |
+| [07](nav/2026-12-06-run07-nav2-box.csv) | 6 Dec | Nav2, box; goal 1 failed in the gap beside it | 4 of 5 | – | – | 4.1–4.3 cm, 0.1–7.9° |
+| [08](nav/2026-12-06-run08-ours-box-bumper.csv) | 6 Dec | Ours, box and a low object, the back-up fixed | 5 of 5 | 121.1 s | 16.70 / 13.29 m (+26%) | 3.5–7.9 cm, 5.3–10.9° |
+| [09](nav/2026-12-06-run09-ours-box-bumper.csv) | 6 Dec | Ours, box and a low object; goal 3 failed after a 25 cm localization jump | 4 of 5 | – | – | 4.2–5.0 cm, 4.1–9.1° |
+| [10](nav/2026-12-07-run10-ours-globe-bumper.csv) | 7 Dec | Ours, globe, post and a low object | 5 of 5 | 113.5 s | 17.29 / 13.32 m (+30%) | 4.2–5.3 cm, 2.9–10.9° |
+| [11](nav/2026-12-07-run11-ours-globe-bumper.csv) | 7 Dec | Ours, globe, post and a low object; one bumper hit | 5 of 5 | 120.9 s | 17.39 / 13.29 m (+31%) | 4.0–7.2 cm, 3.9–13.7° |
+| [12](nav/2026-12-07-run12-ours-globe-bumper.csv) | 7 Dec | Ours, globe, post and a low object; one bumper hit | 5 of 5 | 122.8 s | 17.70 / 13.22 m (+34%) | 4.0–4.9 cm, 2.2–5.0° |
+| [13](nav/2026-12-07-run13-ours-globe-bumper.csv) | 7 Dec | Ours, globe, post and a low object; one bumper hit | 5 of 5 | 122.6 s | 17.46 / 13.29 m (+31%) | 4.0–6.4 cm, 2.7–7.0° |
+| [14](nav/2026-12-07-run14-ours-globe.csv) | 7 Dec | Ours, globe and post | 5 of 5 | 108.8 s | 16.74 / 13.29 m (+26%) | 4.4–8.6 cm, 3.6–6.7° |
+| [15](nav/2026-12-07-run15-ours-globe.csv) | 7 Dec | Ours, globe and post | 5 of 5 | 120.1 s | 17.64 / 13.27 m (+33%) | 4.4–4.9 cm, 4.3–13.7° |
+| [16](nav/2026-12-07-run16-ours-globe.csv) | 7 Dec | Ours, globe and post | 5 of 5 | 111.0 s | 17.49 / 13.28 m (+32%) | 3.9–4.5 cm, 2.3–4.5° |
+| [17](nav/2026-12-07-run17-nav2-globe.csv) | 7 Dec | Nav2, globe and post; goals 2, 3 and 5 failed, in the gap above the globe | 2 of 5 | – | – | 3.1–4.1 cm, 6.0–8.9° |
+| [18](nav/2026-12-07-run18-nav2-globe.csv) | 7 Dec | Nav2, globe and post; goals 2 and 3 failed | 3 of 5 | – | – | 3.8–4.1 cm, 4.3–9.4° |
+| [19](nav/2026-12-07-run19-nav2-globe.csv) | 7 Dec | Nav2, globe and post; goals 2 and 3 failed | 3 of 5 | – | – | 3.6–4.1 cm, 6.6–8.7° |
+| [20](nav/2026-12-07-run20-ours-globe.csv) | 7 Dec | Ours, arriving within 2 cm and slowing into the heading | 5 of 5 | 118.2 s | 17.41 / 13.38 m (+30%) | 0.9–1.5 cm, 2.9–3.7° |
+| [21](nav/2026-12-07-run21-ours-globe.csv) | 7 Dec | Ours, as run 20 | 5 of 5 | 116.8 s | 17.38 / 13.35 m (+30%) | 0.4–2.1 cm, 3.0–3.8° |
+| [22](nav/2026-12-07-run22-ours-globe.csv) | 7 Dec | Ours, as run 20 | 5 of 5 | 114.0 s | 17.46 / 13.35 m (+31%) | 1.2–4.4 cm, 0.1–3.8° |
+| [23](nav/2026-12-07-run23-ours-globe.csv) | 7 Dec | Ours, allowing for its lag; new localization settings | 5 of 5 | 115.6 s | 17.11 / 13.36 m (+28%) | 1.3–2.0 cm, 0.1–0.9° |
+| [24](nav/2026-12-07-run24-ours-globe.csv) | 7 Dec | Ours, as run 23 | 5 of 5 | 118.8 s | 17.30 / 13.37 m (+29%) | 1.1–2.6 cm, 0.0–0.7° |
+| [25](nav/2026-12-07-run25-ours-globe.csv) | 7 Dec | Ours, as run 23 | 5 of 5 | 112.9 s | 16.90 / 13.36 m (+26%) | 1.3–2.1 cm, 0.0–0.4° |
+| [26](nav/2026-12-07-run26-ours-globe.csv) | 7 Dec | Ours, arriving within 1 cm | 5 of 5 | 110.5 s | 16.35 / 13.38 m (+22%) | 0.3–1.4 cm, 0.2–0.5° |
+| [27](nav/2026-12-07-run27-ours-globe.csv) | 7 Dec | Ours, as run 26 | 5 of 5 | 116.1 s | 16.73 / 13.38 m (+25%) | 0.3–2.8 cm, 0.2–0.6° |
+| [28](nav/2026-12-07-run28-ours-globe.csv) | 7 Dec | Ours, as run 26 | 5 of 5 | 113.1 s | 16.64 / 13.38 m (+24%) | 0.2–0.7 cm, 0.4–0.5° |
+| [29](nav/2026-12-08-run29-ours-globe.csv) | 8 Dec | Ours, our EKF holding a standing robot's position | 5 of 5 | 114.4 s | 17.18 / 13.39 m (+28%) | 0.3–0.5 cm, 0.0–0.4° |
+| [30](nav/2026-12-08-run30-ours-globe.csv) | 8 Dec | Ours, as run 29 | 5 of 5 | 111.9 s | 16.72 / 13.37 m (+25%) | 0.4–1.3 cm, 0.1–0.8° |
+| [31](nav/2026-12-08-run31-ours-globe.csv) | 8 Dec | Ours, as run 29 | 5 of 5 | 113.5 s | 16.65 / 13.38 m (+24%) | 0.3–0.4 cm, 0.1–0.9° |
+| [32](nav/2026-12-09-run32-ours-globe.csv) | 9 Dec | Ours, scans re-stamped, localization matching while still, settling at each goal | 5 of 5 | 119.5 s | 17.25 / 13.39 m (+29%) | 0.2–0.7 cm, 0.3–11.8° |
+| [33](nav/2026-12-09-run33-ours-globe.csv) | 9 Dec | Ours, as run 32 | 5 of 5 | 113.5 s | 16.29 / 13.39 m (+22%) | 0.4–1.0 cm, 0.0–1.5° |
+| [34](nav/2026-12-09-run34-ours-globe.csv) | 9 Dec | Ours, as run 32 | 5 of 5 | 115.5 s | 17.04 / 13.37 m (+27%) | 0.5–1.1 cm, 0.3–1.6° |
+| [35](nav/2026-12-09-run35-ours-globe.csv) | 9 Dec | Ours, braking for each goal from full speed | 5 of 5 | 107.1 s | 16.66 / 13.38 m (+25%) | 1.3–2.0 cm, 0.0–2.0°, before its creep |
 
-![The map explored on 9 December, run 02, fitted onto the room's map from 29 November](maps/2026-12-09-explore-02.png)
+- **Going round:** ours reached 139 of 140 goals over its 28 tours; Nav2 12 of 20 over its 4, held up in gaps beside the obstacles that ours went through, where Regulated Pure Pursuit's collision check reported a collision ahead. On goal 1, the one both started from the same place each time, ours took 24.4 s on average on 7 December (runs 10–16) and Nav2 26.7 s (runs 17–19).
+- **Ending on the mark:** by hand, from the bumper's tip to the start mark at the end of each tour: about 7–10 cm until run 16, then 4.7–6.7 cm (runs 20–22), 3.6–4.5 cm (23–25), 2.5–3.0 cm (26–28), 3.2 cm (29–31), all of it forward and to the right, 1.5–2.1 cm (32–34), 0–0.5 cm forward and 1.5–2 cm right, and 1.6 cm (35).
+- **Scan times:** the LiDAR's scans were stamped about 80 ms before they were taken, so SLAM Toolbox placed each one where the robot had been 80 ms before ([pi-setup section 9](../docs/pi-setup.md#9-the-lidar)). `tools/scan_lag.py`, which lines each scan's heading through a turn up with the EKF's, read 75–85 ms over 32 turns on four tours on 7–8 December, and medians of −5 to +5 ms on 9 December's three, re-stamped. Replaying 8 December's tours through localization offline, matching a scan while standing still moved each end pose 2.0–2.4 cm forward, toward what was measured by hand; on the robot, the forward part went from 2.5–3 cm to 0–0.5 cm.
+- **Run 32, goal 1:** 11.8° past the heading. A localization correction brought the goal within reach while the robot turned at full rate toward it, and it stopped commanding the turn there; the ramp's stop carried it on. It now stops only once its turn is slow enough to stop within the heading.
+- **Run 35:** braking for each goal, at full speed until about 7 cm out, rather than slowing over the last 40 cm ([milestone 5](../docs/milestone-5.md#changed-after-the-milestone)): 107.1 s against 113.5–119.5 s for runs 32–34. `goal_runs.py` reads each stop once the robot has stood still for 1 s, which is now during the follower's wait before it creeps the last centimetres, so its 1.3–2.0 cm are from before the creep.
 
-- **Run 02:** fitted onto the room's map by 0.8 and 0.2 cm and 1.67°. The walls that didn't move lie within a cell or two of the room's map (blue). The 30% of the explored wall cells more than 15 cm from any of the room's (orange) are the furniture moved since, the box, and the hallway past the map's edge, so `map_compare.py`'s wall distances, median 6.5 cm and 95% within 56.4 cm, measure what changed rather than the mapping. SLAM Toolbox kept up: a new map every 2.00 s, 2.10 s at most, over the run's 200; the Pi's CPU wasn't measured. A destination clicked once it was back was reached, after the recording had stopped.
-- **The ledges:** 10 of the 28 goals, 3.3 of the 6.7 minutes and 16 bumper hits went on two places past ledges below the LiDAR's plane (the crosses): the hallway, and the room's lower part. The LiDAR sees the floor past a ledge, so the map shows it open. Each time, the bumper hit, the robot backed up and tried round it, and after 10 s without headway dropped the goal; a dropped goal rules out only 50 cm round it, so the next was 50 cm further along the same frontier, until none was left. Bumper hits are now kept as walls ([milestone 6](../docs/milestone-6.md#what-went-wrong-and-what-it-taught)).
+## Exploring ([exploration/](exploration/))
 
-![The map explored on 9 December, run 03, with the bumper hits](maps/2026-12-09-explore-03.png)
+The robot exploring the room on its own, from no map ([milestone 6](../docs/milestone-6.md), [pi-setup section 15](../docs/pi-setup.md#15-exploring-a-room)): SLAM Toolbox maps, and our planner drives from frontier to frontier until none is left, then back to the start. The explored map is saved with `map_saver_cli`, compared with `tools/compare_maps.py` against the room's map from 29 November (`~/maps/room`, outside the repo), and drawn on it with `tools/plot_explored.py`. Each run is recorded on the Pi into `~/bags/` (outside the repo). Three more on 9 December aren't kept: one was started again, and one's battery ran low after 92 s.
 
-- **Run 03:** with bumper hits kept as walls, 5 hits (the triangles), 4 across the way into the room's lower part in 17 s and 1 at the hallway, left each place once shut; no goal was dropped, and exploring took 260 s against run 02's 389 s, to `No frontier left`. SLAM Toolbox again kept to a map every 2.00 s (2.10 s at most). Fitted onto the room's map by 3.4 and 1.0 cm and 5.55°, partly as the robot's heading on the map began at −3°.
-- **Run 03 didn't get back:** it ended its exploring in the 40 cm gap between the couch and the wall, and the sharpened map left no way back that kept the planner's 18.2 cm from wall cells' centres, though the robot had driven both ways. The planner now keeps 15.7 cm ([milestone 6](../docs/milestone-6.md#what-went-wrong-and-what-it-taught)); planned again on run 03's maps, both the return and a destination clicked afterwards find a way.
+| Run | Date | What | Time | Path | Goals | Floor mapped | Ended from the start mark, measured by hand |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| [01](exploration/2026-12-09-run01-first-room.png) | 9 Dec | The room, with furniture moved and a box put in its way | 399 s | 46.9 m | 28: 14 reached, 4 left as their frontiers went, 10 dropped | 97.0% | 1.5 cm |
+| [02](exploration/2026-12-09-run02-first-room.png) | 9 Dec | As run 01, with bumper hits kept as walls | 260 s to `No frontier left` | 29.7 m | 24: 16 reached, 8 left, none dropped | 97.0% | Didn't get back: no path it would plan from beside the couch |
+| [03](exploration/2026-12-09-run03-first-room.png) | 9 Dec | As run 02, keeping 15.7 cm from walls rather than 18.2, backing up 20 cm by odometry, and a box put on its path | 263 s | 29.4 m | 27: 13 reached, 12 left, 2 dropped | 97.2% | 0.2 cm |
+| [04](exploration/2026-12-09-run04-second-room.png) | 9 Dec | A second room it had never been in, about 11 by 12 m, with people walking about | 677 s | 94.2 m | 52: 34 reached, 17 left, 1 dropped | 51 m²; no earlier map to compare | 1 cm |
+| [05](exploration/2026-12-10-run05-first-room.png) | 10 Dec | The first room, leaving what it can't reach, at up to 0.4 m/s rather than 0.2 | 88 s | 16.0 m | 14, none dropped | 92.1% | Exactly on it |
+| [06](exploration/2026-12-10-run06-first-room.png) | 10 Dec | As run 05 | 85 s | 16.7 m | 10, none dropped | 96.1% | Exactly on it |
+| [07](exploration/2026-12-10-run07-first-room.png) | 10 Dec | As run 05, turning on the spot at up to 1.5 rad/s rather than 1, and at full speed with 15 cm of room rather than 20 | 75 s | 16.0 m | 16, none dropped | 97.4% | Exactly on it |
+| [08](exploration/2026-12-10-run08-second-room.png) | 10 Dec | As run 07, in run 04's room | 156 s | 33.5 m | 26, 1 dropped | All 35.6 m² it could reach | 1 cm behind and 1 cm left |
 
-![The map explored on 9 December, run 06, with the bumper hits](maps/2026-12-09-explore-06.png)
+[Milestone 6](../docs/milestone-6.md#tested-on-the-robot) describes the runs. What else is worth knowing about the data:
 
-- **Run 06:** back at the start 11 s after `No frontier left` (252 s), 0.2 cm from the mark by hand, nothing to the side. Fitted onto the room's map by 1.2 and 1.1 cm and 1.62°; wall distances median 5.7 cm, 95% within 52.5 cm, mostly the furniture moved. SLAM Toolbox kept to a map every 2.00 s (2.09 s at most), and just after the run `top` showed the Pi 93% idle, with a load of 0.30 of its 4 cores over the five minutes the run took. Its map is the bag's last `/map`, as map_saver wasn't run; done the same way, run 03's matches map_saver's file pixel for pixel. No destination was clicked.
-- **The box,** put down about 0.4 m ahead on its path 162 s in: the follower went round it from the LiDAR at once, SLAM Toolbox mapped it 5 s later and the planner replanned round it, and the robot reached that goal 13 s after the box went down.
-- **Bumper hits:** 4 (the triangles), three at the ledge into the room's lower part and one at the hallway. Of the 2 goals dropped, one went after 10 s without headway past the ledge (the cross), and one as the last hit shut its way. Three back-ups measured 20.2 cm by odometry; the fourth ended at 3.5 cm, as the planner's empty path for the shut-off goal ended it. A back-up now outlasts its path ([milestone 6](../docs/milestone-6.md#what-went-wrong-and-what-it-taught)).
-- **Run 07, a second room** it had never been in, about 11 by 12 m, with people walking about: it explored for 11 min 17 s over 94.2 m and came back to 1 cm from its mark by hand. Of its 52 goals, 34 were reached, 17 left and 1 dropped, after 10 s without headway near something low that the bumper hit twice; both back-ups measured 21 cm by odometry. It mapped 51 m² of floor, accurate by eye (map rebuilt from the bag's last `/map`); there's no earlier map of this room to compare it with. SLAM Toolbox kept to a map every 2.00 s (2.10 s at most), and the battery went from 11.81 V to 11.65 V. By 232 s it had mapped all the floor it could reach; from then on its trips were for floor inside furniture and past windows ([milestone 6](../docs/milestone-6.md#what-went-wrong-and-what-it-taught)). There was no box and no destination.
+- **Fits:** how far each explored map had to be moved to fit the earlier one, and how far its walls then lay from it. In the first room, the walls that didn't move lie within a cell or two of the earlier map; the distances mostly measure the furniture moved since.
 
-![The map explored on 10 December, run 02](maps/2026-12-10-explore-02.png)
+  | Run | Fitted by | Walls from the earlier map's |
+  | --- | --- | --- |
+  | 01 | 0.8 and 0.2 cm, 1.67° | median 6.5 cm, 95% within 56.4 cm |
+  | 02 | 3.4 and 1.0 cm, 5.55° | – |
+  | 03 | 1.2 and 1.1 cm, 1.62° | median 5.7 cm, 95% within 52.5 cm |
+  | 05 | 1.1 and 0.5 cm, 1.65° | median 6.4 cm, 95% within 52.8 cm |
+  | 06 | 7.3 and 28.0 cm, 3.22° | median 6.4 cm, 95% within 54.3 cm |
+  | 07 | 0.1 and 1.2 cm, 1.05° | median 6.4 cm, 95% within 62.0 cm |
+  | 08, onto 04's | 0.1 and 1.0 cm, 1.00° | median 2.3 cm, 95% within 14.6 cm |
 
-- **10 December, runs 01 and 02:** explored in 73 and 72 s, against run 06's 252 s, and 15 and 13 s back, with no bumper hit. The maps show walls across the room's lower part and most of the hallway, the two places past ledges, that weren't there before, so there was less to explore and less of 29 November's floor to map. Fitted onto the room's map by 1.1 and 0.5 cm and 1.65°, and by 7.3 and 28.0 cm and 3.22°, probably as the robot's nodes weren't restarted between them, so run 02's map began where run 01's odometry had got to; wall distances median 6.4 cm each, 95% within 52.8 and 54.3 cm. Run 01's map is its bag's last `/map`; run 02's is `map_saver_cli`'s. Run 01 had mapped all the floor it could reach by 54 s, and run 02 by 72 s. It held 0.4 m/s (0.40 measured) for 9 and 14% of the time, turned on the spot for 25 and 18%, and made a map every second (1.10 s at most) ([milestone 6](../docs/milestone-6.md#tested-on-the-robot)).
+- **Run 06** fits 28 cm off probably because the robot's nodes weren't restarted after run 05, so its map began where run 05's odometry had got to.
+- **Floor mapped on 10 December:** runs 05 and 06 had less to map, as walls had gone up across the room's lower part and most of the hallway. Run 08 mapped 90.1% of run 04's floor, but that counts floor seen through windows.
+- **Where the maps come from:** `map_saver_cli`, except runs 03, 04 and 05's, which are the last `/map` in the run's recording. For run 02, the two match pixel for pixel.

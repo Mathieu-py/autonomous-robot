@@ -2,6 +2,8 @@
 
 Finished on 30 November 2026. Click a goal in RViz and the robot drives there, with our own A* planner and pure-pursuit follower. On five goals across a room, driven back to back with Nav2 in the same cleared room, ours took 122.9 s over 18.42 m and Nav2 122.0 s over 18.46 m: within 1% on both, and both reached all five. Ours stopped within 4.8° of each goal's heading, Nav2 within 14.1°; Nav2 stopped nearer the goals themselves, within 4.4 cm against our 6.7 cm.
 
+This describes the robot on that date. [Milestone 5](milestone-5.md) since replaced its stops with obstacle avoidance and a safety stop, added the bumper, and plans round its larger radius.
+
 **Done when** ([build plan](build-plan.md)): click a goal in RViz and it drives there; path length and time compared with Nav2.
 
 | Check | Measured | Data |

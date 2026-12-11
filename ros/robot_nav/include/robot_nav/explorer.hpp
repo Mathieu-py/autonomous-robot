@@ -11,8 +11,8 @@
 // Frontier exploration's choices, for the planner, on each new map. It drives
 // to the cheapest frontier's goal, keeping it until the frontier goes, the
 // robot is there or the follower drops it, and tries each place once; then,
-// once no frontier is left or time runs out, it goes back to where it started. In metres throughout: SLAM's grid
-// moves and grows with each map. No ROS.
+// once no frontier is left or time runs out, it goes back to where it started.
+// In metres throughout: SLAM's grid moves and grows with each map. No ROS.
 namespace robot_nav {
 
 class Explorer {
@@ -48,7 +48,9 @@ class Explorer {
   // Back where it started, rather than given up on the way.
   bool has_returned() const { return has_returned_; }
 
-  bool is_out_of_time(double now_s) const { return now_s - start_s_ > time_budget_s_; }
+  bool is_out_of_time(double now_s) const {
+    return now_s - start_s_ > time_budget_s_;
+  }
 
   // Goals reached or dropped, for find_frontiers to look past.
   const std::vector<Point2d>& tried() const { return tried_; }
@@ -67,13 +69,15 @@ class Explorer {
 
   // After each new map: a new goal to drive to, if it changes. A goal the
   // map now shuts off is chosen again, not counted as tried.
-  std::optional<Pose2d> on_map(const std::vector<Frontier>& frontiers, const Pose2d& robot,
-                               bool is_goal_reachable, double now_s) {
+  std::optional<Pose2d> on_map(const std::vector<Frontier>& frontiers,
+                               const Pose2d& robot, bool is_goal_reachable,
+                               double now_s) {
     switch (state_) {
       case State::kExploring:
         return explore(frontiers, robot, is_goal_reachable, now_s);
       case State::kReturning:
-        return goal_ ? std::nullopt : std::optional(set_goal(start_));  // again, after a drop
+        return goal_ ? std::nullopt
+                     : std::optional(set_goal(start_));  // again, after a drop
       default:
         return std::nullopt;
     }
@@ -99,8 +103,9 @@ class Explorer {
   }
 
  private:
-  std::optional<Pose2d> explore(const std::vector<Frontier>& frontiers, const Pose2d& robot,
-                                bool is_goal_reachable, double now_s) {
+  std::optional<Pose2d> explore(const std::vector<Frontier>& frontiers,
+                                const Pose2d& robot, bool is_goal_reachable,
+                                double now_s) {
     if (is_out_of_time(now_s)) {
       return go_back();
     }
@@ -114,22 +119,30 @@ class Explorer {
     goal_.reset();
     const std::vector<const Frontier*> candidates = untried(frontiers);
     if (candidates.empty()) {
-      return ++empty_maps_ >= kEmptyMapsToReturn ? std::optional(go_back()) : std::nullopt;
+      return ++empty_maps_ >= kEmptyMapsToReturn ? std::optional(go_back())
+                                                 : std::nullopt;
     }
     empty_maps_ = 0;
     if (counts_as_tried_here(candidates, robot)) {
-      return std::nullopt;  // the next map has goals further along those, nearer than the rest
+      return std::nullopt;  // the next map has goals further along those,
+                            // nearer than the rest
     }
-    const Point2d next = *(*std::ranges::min_element(
-        candidates, {}, [](const Frontier* frontier) { return frontier->cost; }))->goal;
-    return set_goal({next.x_m, next.y_m, std::atan2(next.y_m - robot.y_m, next.x_m - robot.x_m)});
+    const Point2d next =
+        *(*std::ranges::min_element(
+              candidates, {},
+              [](const Frontier* frontier) { return frontier->cost; }))
+             ->goal;
+    return set_goal({next.x_m, next.y_m,
+                     std::atan2(next.y_m - robot.y_m, next.x_m - robot.x_m)});
   }
 
   // Those with a goal, near enough the start and not tried.
-  std::vector<const Frontier*> untried(const std::vector<Frontier>& frontiers) const {
+  std::vector<const Frontier*> untried(
+      const std::vector<Frontier>& frontiers) const {
     std::vector<const Frontier*> candidates;
     for (const Frontier& frontier : frontiers) {
-      if (frontier.goal && distance_m(start_, *frontier.goal) <= max_distance_m_ &&
+      if (frontier.goal &&
+          distance_m(start_, *frontier.goal) <= max_distance_m_ &&
           !is_tried(*frontier.goal)) {
         candidates.push_back(&frontier);
       }
@@ -139,7 +152,8 @@ class Explorer {
 
   // Counts goals already at the robot, if any, as tried: the LiDAR can't
   // clear their frontiers from here.
-  bool counts_as_tried_here(const std::vector<const Frontier*>& candidates, const Pose2d& robot) {
+  bool counts_as_tried_here(const std::vector<const Frontier*>& candidates,
+                            const Pose2d& robot) {
     bool is_any_here = false;
     for (const Frontier* frontier : candidates) {
       if (distance_m(robot, *frontier->goal) < kAtRobotM) {
@@ -160,7 +174,8 @@ class Explorer {
   }
 
   // One without a goal isn't worth reaching: it's behind a wall, say.
-  static bool has_frontier_near(const std::vector<Frontier>& frontiers, const Pose2d& goal) {
+  static bool has_frontier_near(const std::vector<Frontier>& frontiers,
+                                const Pose2d& goal) {
     for (const Frontier& frontier : frontiers) {
       if (!frontier.goal) {
         continue;
@@ -199,7 +214,7 @@ class Explorer {
   double start_s_ = 0.0;
   std::optional<Pose2d> goal_;
   std::vector<Point2d> tried_;  // goals reached or dropped
-  int empty_maps_ = 0;  // in a row, with no frontier to go to
+  int empty_maps_ = 0;          // in a row, with no frontier to go to
   double stuck_since_s_ = 0.0;  // going back
   std::optional<double> last_failed_s_;
   bool has_returned_ = false;

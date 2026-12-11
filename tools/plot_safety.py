@@ -10,7 +10,7 @@ import matplotlib.pyplot as plt
 from chart_style import (BLUE, INK, INK_2, ORANGE, STOP_FILL, label_events,
                          plot_target)
 from log_reader import read_log_rows
-from runs import spans
+from spans import spans
 
 LOW_BATTERY_VOLTS = 10.5  # the firmware's kLowBatteryVolts
 

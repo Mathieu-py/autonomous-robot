@@ -20,43 +20,50 @@ constexpr double kFreshReactionS = 0.15;  // a 0.1 s old scan, a 0.05 s period
 // At 0.2 m/s it travels 0.07 m before it could stop, so it stops for anything
 // up to 0.127 + 0.01 + 0.07 = 0.207 m ahead of its centre.
 TEST(SafetyStop, StopsForAHandWithinItsStoppingDistance) {
-  EXPECT_TRUE(must_stop({{0.20, 0.0}}, kCruising, kRobotRadiusM, kFreshReactionS));
-}
-
-TEST(SafetyStop, DrivesOnPastAHandFurtherOff) {
-  EXPECT_FALSE(must_stop({{0.22, 0.0}}, kCruising, kRobotRadiusM, kFreshReactionS));
+  EXPECT_TRUE(
+      must_stop({{0.20, 0.0}}, kCruising, kRobotRadiusM, kFreshReactionS));
 }
 
 TEST(SafetyStop, StopsSoonerWhenFaster) {
-  EXPECT_FALSE(must_stop({{0.20, 0.0}}, {0.05, 0.0}, kRobotRadiusM, kFreshReactionS));
+  EXPECT_FALSE(
+      must_stop({{0.20, 0.0}}, {0.05, 0.0}, kRobotRadiusM, kFreshReactionS));
 }
 
 TEST(SafetyStop, LooksFurtherOnAnOlderScan) {
-  EXPECT_FALSE(must_stop({{0.22, 0.0}}, kCruising, kRobotRadiusM, kFreshReactionS));
-  EXPECT_TRUE(must_stop({{0.22, 0.0}}, kCruising, kRobotRadiusM, kFreshReactionS + 0.2));
+  EXPECT_FALSE(
+      must_stop({{0.22, 0.0}}, kCruising, kRobotRadiusM, kFreshReactionS));
+  EXPECT_TRUE(must_stop({{0.22, 0.0}}, kCruising, kRobotRadiusM,
+                        kFreshReactionS + 0.2));
 }
 
 TEST(SafetyStop, IgnoresWhatIsBehindWhenGoingForward) {
-  EXPECT_FALSE(must_stop({{-0.2, 0.0}}, kCruising, kRobotRadiusM, kFreshReactionS));
+  EXPECT_FALSE(
+      must_stop({{-0.2, 0.0}}, kCruising, kRobotRadiusM, kFreshReactionS));
 }
 
 TEST(SafetyStop, ChecksBehindWhenReversing) {
-  EXPECT_TRUE(must_stop({{-0.15, 0.0}}, {-0.08, 0.0}, kRobotRadiusM, kFreshReactionS));
-  EXPECT_FALSE(must_stop({{0.15, 0.0}}, {-0.08, 0.0}, kRobotRadiusM, kFreshReactionS));
+  EXPECT_TRUE(
+      must_stop({{-0.15, 0.0}}, {-0.08, 0.0}, kRobotRadiusM, kFreshReactionS));
+  EXPECT_FALSE(
+      must_stop({{0.15, 0.0}}, {-0.08, 0.0}, kRobotRadiusM, kFreshReactionS));
 }
 
 TEST(SafetyStop, NeverStopsATurnOnTheSpot) {
-  EXPECT_FALSE(must_stop({{0.13, 0.0}}, {0.0, 1.0}, kRobotRadiusM, kFreshReactionS));
+  EXPECT_FALSE(
+      must_stop({{0.13, 0.0}}, {0.0, 1.0}, kRobotRadiusM, kFreshReactionS));
 }
 
 TEST(SafetyStop, LetsItDriveAwayFromSomethingAlreadyNear) {
-  EXPECT_FALSE(must_stop({{-0.14, 0.0}}, kCruising, kRobotRadiusM, kFreshReactionS));
+  EXPECT_FALSE(
+      must_stop({{-0.14, 0.0}}, kCruising, kRobotRadiusM, kFreshReactionS));
 }
 
 TEST(SafetyStop, FollowsTheArcOfATurn) {
   // Curving left at 1 rad/s, it misses a point it would hit going straight.
-  EXPECT_TRUE(must_stop({{0.19, -0.06}}, {0.2, 0.0}, kRobotRadiusM, kFreshReactionS));
-  EXPECT_FALSE(must_stop({{0.19, -0.06}}, {0.2, 1.0}, kRobotRadiusM, kFreshReactionS));
+  EXPECT_TRUE(
+      must_stop({{0.19, -0.06}}, {0.2, 0.0}, kRobotRadiusM, kFreshReactionS));
+  EXPECT_FALSE(
+      must_stop({{0.19, -0.06}}, {0.2, 1.0}, kRobotRadiusM, kFreshReactionS));
 }
 
 TEST(SafetyStop, SeesAheadThroughALidarMountedBackwards) {
@@ -84,6 +91,7 @@ TEST(SafetyStop, StopsCreepingIntoAWallAtAShallowAngle) {
       break;
     }
   }
-  const double edge_m = (0.20 - x_m * slope) * std::cos(std::atan(slope)) - kRobotRadiusM;
+  const double edge_m =
+      (0.20 - x_m * slope) * std::cos(std::atan(slope)) - kRobotRadiusM;
   EXPECT_GT(edge_m, 0.005);
 }

@@ -6,7 +6,8 @@
 
 #include "robot_nav/cost_grid.hpp"
 
-// As the robot's map and nav2.yaml.
+// The map's cell size, and a robot radius and inflation radius near the
+// robot's.
 constexpr double kResolutionM = 0.05;
 constexpr double kRobotRadiusM = 0.12;
 constexpr double kInflationRadiusM = 0.35;
@@ -35,6 +36,7 @@ inline std::vector<int8_t> occupancy_from(const Drawing& rows) {
 inline robot_nav::CostGrid grid_from(
     const Drawing& rows, double robot_radius_m = kRobotRadiusM,
     double inflation_radius_m = kInflationRadiusM) {
-  return robot_nav::CostGrid(occupancy_from(rows), rows.front().size(), rows.size(),
-                             kResolutionM, robot_radius_m, inflation_radius_m);
+  return robot_nav::CostGrid(occupancy_from(rows), rows.front().size(),
+                             rows.size(), kResolutionM, robot_radius_m,
+                             inflation_radius_m);
 }

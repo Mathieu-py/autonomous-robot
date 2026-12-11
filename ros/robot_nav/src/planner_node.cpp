@@ -48,8 +48,10 @@ class PlannerNode : public rclcpp::Node {
         tf_buffer_(get_clock()),
         tf_listener_(tf_buffer_) {
     // Latched, so a follower that starts late still gets the current path.
-    path_publisher_ = create_publisher<nav_msgs::msg::Path>("plan", rclcpp::QoS(1).transient_local());
-    frontier_publisher_ = create_publisher<visualization_msgs::msg::MarkerArray>("frontiers", 1);
+    path_publisher_ = create_publisher<nav_msgs::msg::Path>(
+        "plan", rclcpp::QoS(1).transient_local());
+    frontier_publisher_ =
+        create_publisher<visualization_msgs::msg::MarkerArray>("frontiers", 1);
     // Latched, as SLAM Toolbox and map_server publish it.
     map_subscription_ = create_subscription<nav_msgs::msg::OccupancyGrid>(
         "map", rclcpp::QoS(1).transient_local(),
@@ -57,19 +59,29 @@ class PlannerNode : public rclcpp::Node {
     goal_subscription_ = create_subscription<geometry_msgs::msg::PoseStamped>(
         "goal_pose", 10,
         [this](const geometry_msgs::msg::PoseStamped& msg) { on_goal(msg); });
-    reached_subscription_ = create_subscription<geometry_msgs::msg::PoseStamped>(
-        "goal_reached", 10,
-        [this](const geometry_msgs::msg::PoseStamped& msg) { on_result(msg, true); });
-    dropped_subscription_ = create_subscription<geometry_msgs::msg::PoseStamped>(
-        "goal_dropped", 10,
-        [this](const geometry_msgs::msg::PoseStamped& msg) { on_result(msg, false); });
+    reached_subscription_ =
+        create_subscription<geometry_msgs::msg::PoseStamped>(
+            "goal_reached", 10,
+            [this](const geometry_msgs::msg::PoseStamped& msg) {
+              on_result(msg, true);
+            });
+    dropped_subscription_ =
+        create_subscription<geometry_msgs::msg::PoseStamped>(
+            "goal_dropped", 10,
+            [this](const geometry_msgs::msg::PoseStamped& msg) {
+              on_result(msg, false);
+            });
     hit_subscription_ = create_subscription<geometry_msgs::msg::PolygonStamped>(
         "bumper_hits", 10,
-        [this](const geometry_msgs::msg::PolygonStamped& msg) { on_bumper_hit(msg); });
+        [this](const geometry_msgs::msg::PolygonStamped& msg) {
+          on_bumper_hit(msg);
+        });
     // Latched, as pico_bridge publishes it.
     pico_stop_subscription_ = create_subscription<std_msgs::msg::String>(
         "pico/stop_reason", rclcpp::QoS(1).transient_local(),
-        [this](const std_msgs::msg::String& msg) { pico_stop_reason_ = msg.data; });
+        [this](const std_msgs::msg::String& msg) {
+          pico_stop_reason_ = msg.data;
+        });
   }
 
  private:
@@ -89,11 +101,17 @@ class PlannerNode : public rclcpp::Node {
 
   void on_map(const nav_msgs::msg::OccupancyGrid& map) {
     map_frame_ = map.header.frame_id;
-    placement_ = {map.info.origin.position.x, map.info.origin.position.y, map.info.resolution};
+    placement_ = {map.info.origin.position.x, map.info.origin.position.y,
+                  map.info.resolution};
     occupancy_ = with_specks_filled(map.data, map.info.width, map.info.height);
     build_grid(map.info.width, map.info.height);
     const std::optional<Pose2d> robot = robot_pose();
     if (!robot) {
+      return;
+    }
+    if ((should_explore_ || is_exploring()) && !is_on_map(*robot)) {
+      RCLCPP_WARN(get_logger(),
+                  "The robot is off the map: exploring once a map reaches it");
       return;
     }
     if (should_explore_) {
@@ -106,8 +124,8 @@ class PlannerNode : public rclcpp::Node {
       const std::vector<Frontier> frontiers = frontiers_with(costs);
       publish_markers(frontiers);
       const Explorer::State before = explorer_.state();
-      const std::optional<Pose2d> next =
-          explorer_.on_map(frontiers, *robot, is_goal_reachable(costs), now().seconds());
+      const std::optional<Pose2d> next = explorer_.on_map(
+          frontiers, *robot, is_goal_reachable(costs), now().seconds());
       log_if_moved_on(before);
       if (next) {
         drive_to(*next);
@@ -133,12 +151,14 @@ class PlannerNode : public rclcpp::Node {
       publish_path(path_);
       return;
     }
-    drive_to({goal.pose.position.x, goal.pose.position.y, yaw_rad_from(goal.pose.orientation)});
+    drive_to({goal.pose.position.x, goal.pose.position.y,
+              yaw_rad_from(goal.pose.orientation)});
   }
 
   // The follower reached or dropped a goal: the current one, unless an
   // earlier goal's report crossed the current one's path.
-  void on_result(const geometry_msgs::msg::PoseStamped& result, bool has_arrived) {
+  void on_result(const geometry_msgs::msg::PoseStamped& result,
+                 bool has_arrived) {
     if (!goal_ || !is_current_goal(result)) {
       return;
     }
@@ -151,15 +171,17 @@ class PlannerNode : public rclcpp::Node {
     if (!has_arrived && pico_stop_reason_ == kLowBattery) {
       explorer_.stop();
       publish_markers({});
-      RCLCPP_WARN(get_logger(), "Battery low: stopped exploring; charge it and start again");
+      RCLCPP_WARN(get_logger(),
+                  "Battery low: stopped exploring; charge it and start again");
       return;
     }
     tell_explorer(has_arrived);
   }
 
-  // The next map replans round it, or past it the explorer re-chooses.
+  // A wall from now on: the next map plans round it, or the explorer moves on.
   void on_bumper_hit(const geometry_msgs::msg::PolygonStamped& hit) {
-    if (hit.header.frame_id != map_frame_ || hit.polygon.points.empty() || !grid_) {
+    if (hit.header.frame_id != map_frame_ || hit.polygon.points.empty() ||
+        !grid_) {
       return;
     }
     for (const auto& point : hit.polygon.points) {
@@ -167,28 +189,34 @@ class PlannerNode : public rclcpp::Node {
     }
     build_grid(grid_->width(), grid_->height());
     const auto& middle = hit.polygon.points[hit.polygon.points.size() / 2];
-    RCLCPP_INFO(get_logger(), "Bumper hit at (%.2f, %.2f): a wall there from now on",
+    RCLCPP_INFO(get_logger(),
+                "Bumper hit at (%.2f, %.2f): a wall there from now on",
                 middle.x, middle.y);
   }
 
   // The grid on occupancy_, with the bumper's walls.
   void build_grid(int width, int height) {
     occupancy_ = with_walls_at(occupancy_, width, height, placement_, bumped_);
-    grid_.emplace(occupancy_, width, height, placement_.resolution_m, clearance_m(),
-                  inflation_radius_m_);
+    grid_.emplace(occupancy_, width, height, placement_.resolution_m,
+                  clearance_m(), inflation_radius_m_);
     grid_if_floor_.emplace(with_unmapped_as_floor(occupancy_), width, height,
-                           placement_.resolution_m, clearance_m(), inflation_radius_m_);
+                           placement_.resolution_m, clearance_m(),
+                           inflation_radius_m_);
   }
 
-  // Each cell's cost from the robot, as A* would pay.
+  bool is_on_map(const Pose2d& robot) const {
+    return grid_->contains(placement_.cell_at({robot.x_m, robot.y_m}));
+  }
+
+  // Each cell's cost from the robot, which must be on the map, as A* would pay.
   std::vector<double> costs_from(const Pose2d& robot) const {
     return AStar(*grid_).costs_from(placement_.cell_at({robot.x_m, robot.y_m}));
   }
 
   // The map's frontiers, with goals the explorer hasn't tried.
   std::vector<Frontier> frontiers_with(const std::vector<double>& costs) const {
-    return find_frontiers(occupancy_, *grid_, *grid_if_floor_, costs, placement_,
-                          explorer_.tried(), Explorer::kTriedM);
+    return find_frontiers(occupancy_, *grid_, *grid_if_floor_, costs,
+                          placement_, explorer_.tried(), Explorer::kTriedM);
   }
 
   bool is_exploring() const {
@@ -199,8 +227,9 @@ class PlannerNode : public rclcpp::Node {
   bool is_current_goal(const geometry_msgs::msg::PoseStamped& result) const {
     return std::hypot(result.pose.position.x - goal_->x_m,
                       result.pose.position.y - goal_->y_m) < kSameGoalM &&
-           std::abs(std::remainder(yaw_rad_from(result.pose.orientation) - goal_->yaw_rad,
-                                   2.0 * std::numbers::pi)) < kSameGoalRad;
+           std::abs(std::remainder(
+               yaw_rad_from(result.pose.orientation) - goal_->yaw_rad,
+               2.0 * std::numbers::pi)) < kSameGoalRad;
   }
 
   // Whether the robot can still get to its goal on this map.
@@ -217,7 +246,8 @@ class PlannerNode : public rclcpp::Node {
   // have made one.
   void tell_explorer_no_way() {
     if (explorer_.state() == Explorer::State::kReturning && !bumped_.empty()) {
-      RCLCPP_WARN(get_logger(), "No way back: trying without the walls where the bumper hit");
+      RCLCPP_WARN(get_logger(),
+                  "No way back: trying without the walls where the bumper hit");
       bumped_.clear();
     }
     tell_explorer(false);
@@ -238,14 +268,16 @@ class PlannerNode : public rclcpp::Node {
     switch (state) {
       case Explorer::State::kReturning:
         RCLCPP_INFO(get_logger(), "%s: going back to the start",
-                    explorer_.is_out_of_time(now().seconds()) ? "Out of time"
-                                                              : "No frontier left");
+                    explorer_.is_out_of_time(now().seconds())
+                        ? "Out of time"
+                        : "No frontier left");
         break;
       case Explorer::State::kDone:
         if (explorer_.has_returned()) {
           RCLCPP_INFO(get_logger(), "Explored, and back at the start");
         } else {
-          RCLCPP_WARN(get_logger(), "Explored, but couldn't get back to the start");
+          RCLCPP_WARN(get_logger(),
+                      "Explored, but couldn't get back to the start");
         }
         publish_markers({});
         break;
@@ -262,12 +294,13 @@ class PlannerNode : public rclcpp::Node {
     const std::chrono::duration<double, std::milli> planning_time =
         std::chrono::steady_clock::now() - start;
     if (explorer_.state() == Explorer::State::kExploring && path_.size() >= 2) {
-      goal_->yaw_rad = arriving_yaw_rad(path_);  // the LiDAR sees all round: no turn there
+      goal_->yaw_rad =
+          arriving_yaw_rad(path_);  // the LiDAR sees all round: no turn there
     }
     publish_path(path_);
     if (!path_.empty()) {
-      RCLCPP_INFO(get_logger(), "Planned %.2f m to (%.2f, %.2f) in %.0f ms", length_m(path_),
-                  goal.x_m, goal.y_m, planning_time.count());
+      RCLCPP_INFO(get_logger(), "Planned %.2f m to (%.2f, %.2f) in %.0f ms",
+                  length_m(path_), goal.x_m, goal.y_m, planning_time.count());
       return;
     }
     goal_.reset();
@@ -279,19 +312,22 @@ class PlannerNode : public rclcpp::Node {
   // Sends a new path if the old one is now shut, or the new one costs
   // clearly less; stops the robot if neither gets there.
   void replan(const Pose2d& robot) {
-    if (std::hypot(goal_->x_m - robot.x_m, goal_->y_m - robot.y_m) < kReplanFromM ||
+    if (std::hypot(goal_->x_m - robot.x_m, goal_->y_m - robot.y_m) <
+            kReplanFromM ||
         path_.size() < 2) {
       return;
     }
     const double old_cost = cost_along(robot, rest_of_path(robot));
     std::vector<Point2d> path = plan_to(*goal_, false);
-    const double new_cost = path.empty() ? std::numeric_limits<double>::infinity()
-                                         : cost_along(robot, path);
+    const double new_cost = path.empty()
+                                ? std::numeric_limits<double>::infinity()
+                                : cost_along(robot, path);
     if (!path.empty() && new_cost < old_cost - kReplanSavingM) {
       if (std::isinf(old_cost)) {
         RCLCPP_INFO(get_logger(), "Replanned: the way was shut");
       } else {
-        RCLCPP_INFO(get_logger(), "Replanned: a way %.2f cheaper", old_cost - new_cost);
+        RCLCPP_INFO(get_logger(), "Replanned: a way %.2f cheaper",
+                    old_cost - new_cost);
       }
       path_ = std::move(path);
       publish_path(path_);
@@ -319,7 +355,8 @@ class PlannerNode : public rclcpp::Node {
 
   // What A* would pay from the robot along path on this map: infinite if
   // a cell on it, past kShutBeyondM, is no longer passable.
-  double cost_along(const Pose2d& robot, const std::vector<Point2d>& path) const {
+  double cost_along(const Pose2d& robot,
+                    const std::vector<Point2d>& path) const {
     double cost = 0.0;
     Point2d from{robot.x_m, robot.y_m};
     for (const Point2d& point : path) {
@@ -327,10 +364,12 @@ class PlannerNode : public rclcpp::Node {
       if (!grid_->contains(cell)) {
         return std::numeric_limits<double>::infinity();
       }
-      if (!grid_->is_passable(cell) && distance_m(robot, point) > kShutBeyondM) {
+      if (!grid_->is_passable(cell) &&
+          distance_m(robot, point) > kShutBeyondM) {
         return std::numeric_limits<double>::infinity();
       }
-      cost += std::hypot(point.x_m - from.x_m, point.y_m - from.y_m) * grid_->cost_per_m(cell);
+      cost += std::hypot(point.x_m - from.x_m, point.y_m - from.y_m) *
+              grid_->cost_per_m(cell);
       from = point;
     }
     return cost;
@@ -385,14 +424,17 @@ class PlannerNode : public rclcpp::Node {
   // in its cell a wall lies: that shuts gaps the robot drives through, and the
   // follower sees the wall itself in the LiDAR. Must stay within the inflation
   // radius, past which wall_distance_m is infinite.
-  double clearance_m() const { return robot_radius_m_ + LocalPlanner::kMarginM; }
+  double clearance_m() const {
+    return robot_radius_m_ + LocalPlanner::kMarginM;
+  }
 
   // Logs when there's no map -> base_link transform.
   std::optional<Pose2d> robot_pose() {
     try {
       const auto robot = tf_buffer_.lookupTransform(map_frame_, base_frame_,
                                                     tf2::TimePointZero);
-      return Pose2d{robot.transform.translation.x, robot.transform.translation.y,
+      return Pose2d{robot.transform.translation.x,
+                    robot.transform.translation.y,
                     yaw_rad_from(robot.transform.rotation)};
     } catch (const tf2::TransformException& e) {
       RCLCPP_WARN(get_logger(), "No robot pose on the map: %s", e.what());
@@ -408,7 +450,8 @@ class PlannerNode : public rclcpp::Node {
   static double arriving_yaw_rad(const std::vector<Point2d>& path) {
     const Point2d& end = path.back();
     size_t from = path.size() - 1;
-    while (from > 0 && std::hypot(end.x_m - path[from].x_m, end.y_m - path[from].y_m) < 0.3) {
+    while (from > 0 && std::hypot(end.x_m - path[from].x_m,
+                                  end.y_m - path[from].y_m) < 0.3) {
       --from;
     }
     return std::atan2(end.y_m - path[from].y_m, end.x_m - path[from].x_m);
@@ -417,7 +460,8 @@ class PlannerNode : public rclcpp::Node {
   static double length_m(const std::vector<Point2d>& path) {
     double length = 0.0;
     for (size_t i = 1; i < path.size(); ++i) {
-      length += std::hypot(path[i].x_m - path[i - 1].x_m, path[i].y_m - path[i - 1].y_m);
+      length += std::hypot(path[i].x_m - path[i - 1].x_m,
+                           path[i].y_m - path[i - 1].y_m);
     }
     return length;
   }
@@ -449,7 +493,8 @@ class PlannerNode : public rclcpp::Node {
     visualization_msgs::msg::Marker clear;
     clear.action = visualization_msgs::msg::Marker::DELETEALL;
     markers.markers.push_back(clear);
-    auto marker = [&](int id, int type, double size, float r, float g, float b) {
+    auto marker = [&](int id, int type, double size, float r, float g,
+                      float b) {
       visualization_msgs::msg::Marker m;
       m.header.frame_id = map_frame_;
       m.header.stamp = now();
@@ -468,7 +513,8 @@ class PlannerNode : public rclcpp::Node {
                             placement_.resolution_m, 0.1f, 0.4f, 1.0f);
     auto unreachable = marker(1, visualization_msgs::msg::Marker::CUBE_LIST,
                               placement_.resolution_m, 0.5f, 0.5f, 0.5f);
-    auto goals = marker(2, visualization_msgs::msg::Marker::SPHERE_LIST, 0.08, 0.1f, 0.4f, 1.0f);
+    auto goals = marker(2, visualization_msgs::msg::Marker::SPHERE_LIST, 0.08,
+                        0.1f, 0.4f, 1.0f);
     for (const Frontier& frontier : frontiers) {
       auto& cells = frontier.goal ? reachable : unreachable;
       for (const Point2d& point : frontier.points) {
@@ -484,7 +530,8 @@ class PlannerNode : public rclcpp::Node {
       }
     }
     if (goal_ && is_exploring()) {
-      auto arrow = marker(3, visualization_msgs::msg::Marker::ARROW, 0.0, 1.0f, 0.5f, 0.0f);
+      auto arrow = marker(3, visualization_msgs::msg::Marker::ARROW, 0.0, 1.0f,
+                          0.5f, 0.0f);
       arrow.scale.x = 0.3;
       arrow.scale.y = arrow.scale.z = 0.06;
       arrow.pose.position = point_msg({goal_->x_m, goal_->y_m});
@@ -511,21 +558,31 @@ class PlannerNode : public rclcpp::Node {
   tf2_ros::TransformListener tf_listener_;
   std::string map_frame_;
   GridPlacement placement_{0.0, 0.0, 0.05};
-  std::vector<int8_t> occupancy_;  // the map's, specks filled, the bumper's walls in
-  std::vector<Point2d> bumped_;    // in the map frame, kept unless they shut the way back
+  std::vector<int8_t>
+      occupancy_;  // the map's, specks filled, the bumper's walls in
+  std::vector<Point2d>
+      bumped_;  // in the map frame, kept unless they shut the way back
   std::optional<CostGrid> grid_;
-  std::optional<CostGrid> grid_if_floor_;  // with unmapped space as floor, for frontiers
+  std::optional<CostGrid>
+      grid_if_floor_;           // with unmapped space as floor, for frontiers
   std::optional<Pose2d> goal_;  // until reached, dropped or replaced
   std::vector<Point2d> path_;   // as last sent, to goal_
   std::string pico_stop_reason_ = "none";  // none without pico_bridge
   rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr path_publisher_;
-  rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr frontier_publisher_;
-  rclcpp::Subscription<nav_msgs::msg::OccupancyGrid>::SharedPtr map_subscription_;
-  rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr goal_subscription_;
-  rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr reached_subscription_;
-  rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr dropped_subscription_;
-  rclcpp::Subscription<geometry_msgs::msg::PolygonStamped>::SharedPtr hit_subscription_;
-  rclcpp::Subscription<std_msgs::msg::String>::SharedPtr pico_stop_subscription_;
+  rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr
+      frontier_publisher_;
+  rclcpp::Subscription<nav_msgs::msg::OccupancyGrid>::SharedPtr
+      map_subscription_;
+  rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr
+      goal_subscription_;
+  rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr
+      reached_subscription_;
+  rclcpp::Subscription<geometry_msgs::msg::PoseStamped>::SharedPtr
+      dropped_subscription_;
+  rclcpp::Subscription<geometry_msgs::msg::PolygonStamped>::SharedPtr
+      hit_subscription_;
+  rclcpp::Subscription<std_msgs::msg::String>::SharedPtr
+      pico_stop_subscription_;
 };
 
 }  // namespace robot_nav

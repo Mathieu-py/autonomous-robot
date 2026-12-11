@@ -14,7 +14,7 @@ import numpy as np
 
 from bag_reader import bag_messages, header_stamp_s
 from odom_drive import yaw_from_quaternion
-from runs import on_spans
+from spans import on_spans
 
 MOVING_MPS = 0.05
 TURNING_RADPS = 0.25

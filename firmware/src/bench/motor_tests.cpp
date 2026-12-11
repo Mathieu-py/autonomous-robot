@@ -86,7 +86,6 @@ TestSpec spec_for(Mode mode) {
                        report.first.speed_rps, report.second.speed_rps);
               }};
     case Mode::kDrive:
-    case Mode::kImuTest:
       break;
   }
   return {};

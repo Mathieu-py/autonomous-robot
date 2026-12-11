@@ -25,7 +25,9 @@ Velocity drive(GoalSettler& settler, Pose2d& robot, int periods) {
   return command;
 }
 
-int periods_in(double seconds) { return static_cast<int>(std::round(seconds / kPeriodS)); }
+int periods_in(double seconds) {
+  return static_cast<int>(std::round(seconds / kPeriodS));
+}
 
 // Facing the goal's heading, +y, this far past it.
 Pose2d past_goal(double distance_m) {
@@ -38,7 +40,8 @@ TEST(GoalSettler, HoldsStillWhileLocalizationSettles) {
   GoalSettler settler;
   settler.start(kGoal);
   Pose2d robot = past_goal(0.03);
-  EXPECT_EQ(drive(settler, robot, periods_in(GoalSettler::kSettleS) - 1), Velocity{});
+  EXPECT_EQ(drive(settler, robot, periods_in(GoalSettler::kSettleS) - 1),
+            Velocity{});
   EXPECT_TRUE(settler.is_active());
 }
 
@@ -46,7 +49,8 @@ TEST(GoalSettler, CreepsBackToAGoalBehind) {
   GoalSettler settler;
   settler.start(kGoal);
   Pose2d robot = past_goal(0.03);
-  const Velocity command = drive(settler, robot, periods_in(GoalSettler::kSettleS) + 1);
+  const Velocity command =
+      drive(settler, robot, periods_in(GoalSettler::kSettleS) + 1);
   EXPECT_DOUBLE_EQ(command.speed_mps, -GoalSettler::kCreepSpeedMps);
   EXPECT_DOUBLE_EQ(command.turn_radps, 0.0);
 }
@@ -65,15 +69,18 @@ TEST(GoalSettler, StaysPutNearTheGoal) {
   GoalSettler settler;
   settler.start(kGoal);
   Pose2d robot = past_goal(0.008);
-  EXPECT_EQ(drive(settler, robot, periods_in(GoalSettler::kSettleS) + 1), Velocity{});
+  EXPECT_EQ(drive(settler, robot, periods_in(GoalSettler::kSettleS) + 1),
+            Velocity{});
   EXPECT_FALSE(settler.is_active());
 }
 
 TEST(GoalSettler, StaysPutBesideTheGoal) {
   GoalSettler settler;
   settler.start(kGoal);
-  Pose2d robot{kGoal.x_m + 0.03, kGoal.y_m, kGoal.yaw_rad};  // only along its heading
-  EXPECT_EQ(drive(settler, robot, periods_in(GoalSettler::kSettleS) + 1), Velocity{});
+  Pose2d robot{kGoal.x_m + 0.03, kGoal.y_m,
+               kGoal.yaw_rad};  // only along its heading
+  EXPECT_EQ(drive(settler, robot, periods_in(GoalSettler::kSettleS) + 1),
+            Velocity{});
   EXPECT_FALSE(settler.is_active());
 }
 
@@ -81,7 +88,8 @@ TEST(GoalSettler, StaysPutAfterAJumpTooFarToBeTheScans) {
   GoalSettler settler;
   settler.start(kGoal);
   Pose2d robot = past_goal(GoalSettler::kMaxCreepM + 0.01);
-  EXPECT_EQ(drive(settler, robot, periods_in(GoalSettler::kSettleS) + 1), Velocity{});
+  EXPECT_EQ(drive(settler, robot, periods_in(GoalSettler::kSettleS) + 1),
+            Velocity{});
   EXPECT_FALSE(settler.is_active());
 }
 
@@ -90,7 +98,9 @@ TEST(GoalSettler, GivesUpIfTheWheelsDontTurn) {
   settler.start(kGoal);
   const Pose2d robot = past_goal(0.03);
   Velocity command{};
-  for (int i = 0; i < periods_in(GoalSettler::kSettleS + GoalSettler::kMaxCreepS) + 2; ++i) {
+  for (int i = 0;
+       i < periods_in(GoalSettler::kSettleS + GoalSettler::kMaxCreepS) + 2;
+       ++i) {
     command = settler.velocity(robot, kPeriodS);
   }
   EXPECT_EQ(command, Velocity{});
@@ -102,6 +112,7 @@ TEST(GoalSettler, FinishStopsIt) {
   settler.start(kGoal);
   settler.finish();
   Pose2d robot = past_goal(0.03);
-  EXPECT_EQ(drive(settler, robot, periods_in(GoalSettler::kSettleS) + 1), Velocity{});
+  EXPECT_EQ(drive(settler, robot, periods_in(GoalSettler::kSettleS) + 1),
+            Velocity{});
   EXPECT_FALSE(settler.is_active());
 }

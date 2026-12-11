@@ -6,7 +6,7 @@ Finished on the bench on 9 November 2026, with the wheels lifted and a 12 V benc
 
 | Check | Measured | Data |
 | --- | --- | --- |
-| Holds a commanded speed | Steady 1.000 rev/s (0.21 m/s) on both wheels at 0.349 power; peak 1.011, one encoder step above the target, so no real overshoot | [PID run 10](../results/pid/2026-11-09-run10-no-load-1.0rps-naming-and-format-check.png) |
+| Holds a commanded speed | Steady 1.000 rev/s (0.21 m/s) on both wheels at 0.349 power; peak 1.011, one encoder step above the target, so no real overshoot | [PID run 09](../results/pid/2026-11-09-run09-no-load-1.0rps-split-into-modules.png) |
 | Follows the ramp | Within 0.035 rev/s during the 5 rev/s² ramp, settled when it ends, about 230 ms after the command | [PID run 07](../results/pid/2026-11-09-run07-no-load-1.0rps-aligned-timing.png) |
 | Holds speed under load | With light finger pressure on both wheels, worst sample 3% slow, none beyond 4% | [PID run 08](../results/pid/2026-11-09-run08-fingers-on-1.0rps-aligned-timing.png) |
 | Stops when commands stop | Stopping the bridge mid-drive stopped the wheels through the Pico's 250 ms command timeout (seen on the bench; the recording ends with the bridge) | [Teleop run 02](../results/teleop/2026-11-09-run02-no-load-keyboard-and-bridge-stop.png) |
@@ -14,7 +14,7 @@ Finished on the bench on 9 November 2026, with the wheels lifted and a 12 V benc
 | Drives on the floor | On the battery, driven over WiFi from the laptop with the bridge on the Pi: forward, back and turns; each bumper and the motor-power switch stopped it | Seen on 19 November, not recorded |
 | Powers the Pi off on a flat battery | Bench supply in place of the battery, turned down: the motors stopped at 10.4 V, and at 10.0 V the bridge logged `Pico: SHUTDOWN: battery critically low. Powering off the Pi` and the Pi shut down | Seen on 23 November, bridge log |
 
-![PID run 10: both wheels step to 1.0 rev/s, stop, then step to -1.0 rev/s, tracking the ramped setpoint](../results/pid/2026-11-09-run10-no-load-1.0rps-naming-and-format-check.png)
+![PID run 09: both wheels step to 1.0 rev/s, stop, then step to -1.0 rev/s, tracking the ramped setpoint](../results/pid/2026-11-09-run09-no-load-1.0rps-split-into-modules.png)
 
 ## What was built
 
@@ -28,7 +28,7 @@ Finished on the bench on 9 November 2026, with the wheels lifted and a 12 V benc
 
 **ROS 2 bridge** ([ros/pico_bridge/](../ros/pico_bridge/)), run on the laptop for these tests and on the Pi since 10 November ([pi-setup.md](pi-setup.md)): turns `/cmd_vel` into wheel speeds for the Pico over USB serial, and publishes `/joint_states` and `/battery` from the Pico's 50 Hz status. It zeroes the command if `/cmd_vel` stops for 1 s.
 
-**Chassis and power** ([cad/](../cad/)): two printed decks on standoffs, with the motors in printed mounts between them and the wheels at the centre, 180 mm apart. The battery feeds a 10 A fuse, then the 5 V converter for the Pi and, through a switch that cuts motor power only, the MDD3A. The Pico, encoder regulator, battery divider and I2C pull-ups are soldered on perfboard.
+**Chassis and power** ([cad/](../cad/), [drawing before the bumper went on](../cad/preview/robot_preview.png)): two printed decks on standoffs, with the motors in printed mounts between them and the wheels at the centre, 180 mm apart. The battery feeds a 10 A fuse, then the 5 V converter for the Pi and, through a switch that cuts motor power only, the MDD3A. The Pico, encoder regulator, battery divider and I2C pull-ups are soldered on perfboard.
 
 **Low-battery power-off:** at 10.2 V the Pico asks the Pi to shut down, and the bridge powers it off. The bridge starts at boot and restarts if the Pico reboots ([pi-setup.md](pi-setup.md#6-low-battery-power-off-and-starting-at-boot)).
 

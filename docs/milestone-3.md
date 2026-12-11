@@ -36,5 +36,4 @@ Finished on 27 November 2026. The robot maps a room with its LiDAR, SLAM Toolbox
 
 - **Finer measurements need a finer map.** At 5 cm per cell, a wall is placed to within about 2.5 cm; a 2.5 cm map would halve that, with four times the cells. Nav2 works at 5 cm.
 - **Loop closure hasn't been tested on its own.** This was one loop of one room. A bigger area, or several rooms, would show whether SLAM Toolbox corrects drift when the robot comes back to a place it has mapped.
-- **Only the map image is saved,** not SLAM Toolbox's pose graph, which it would need to carry on mapping later. Nav2 only needs the image.
 - **The LiDAR's weight, and carpet** (from milestone 2): the square test hasn't been repeated with the LiDAR on.

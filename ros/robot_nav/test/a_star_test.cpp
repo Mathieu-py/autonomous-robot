@@ -50,7 +50,8 @@ int row_where_crossing(const Path& path, int col) {
 double cost_along(const CostGrid& grid, const Path& path) {
   double cost = 0.0;
   for (size_t i = 1; i < path.size(); ++i) {
-    cost += std::hypot(path[i].col - path[i - 1].col, path[i].row - path[i - 1].row) *
+    cost += std::hypot(path[i].col - path[i - 1].col,
+                       path[i].row - path[i - 1].row) *
             grid.resolution_m() * grid.cost_per_m(path[i]);
   }
   return cost;

@@ -14,8 +14,6 @@ const char* mode_name(Mode mode) {
       return "safety test";
     case Mode::kSysIdTest:
       return "identification test";
-    case Mode::kImuTest:
-      return "IMU test";
   }
   return "unknown";
 }

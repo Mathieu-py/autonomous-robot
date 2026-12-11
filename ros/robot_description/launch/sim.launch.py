@@ -1,14 +1,16 @@
 """The robot in Nav2's loopback simulator, on the laptop: it drives by /cmd_vel
 on a saved map and sees the map's walls, starting on the map's origin, the
-start mark, which tools/start_pose.py sends it. It publishes map -> odom -> base_link in place of localization
-and the EKF, so nav2.launch.py and our planner run on it as on the robot.
+start mark, which scripts/start_pose.py sends it. It publishes
+map -> odom -> base_link in place of localization and the EKF, so
+nav2.launch.py and our planner run on it as on the robot.
 sim_map:=<path> gives the simulator's LiDAR a different map, such as one with a
 box drawn in by tools/add_box.py, while the planners keep map's on /map; RViz
-can show it on /sim_map. tools/exact_scan.py recasts the LiDAR's ranges exactly
-from that map, and noise_m:=<m> adds a normal error to each; RViz's Publish
-Point drops a box where it's clicked. explore:=true leaves /map and map -> odom
-to SLAM Toolbox, mapping from nothing as on the robot, for robot_nav.launch.py
-explore:=true; sim_map is then the world, closed all round (tools/seal_map.py).
+can show it on /sim_map. tools/simulated_lidar.py recasts the LiDAR's ranges
+exactly from that map, and noise_m:=<m> adds a normal error to each; RViz's
+Publish Point drops a box where it's clicked. explore:=true leaves /map and
+map -> odom to SLAM Toolbox, mapping from nothing as on the robot, for
+robot_nav.launch.py explore:=true; sim_map is then the world, closed all round
+(tools/solid_world.py).
 Laptop only, on its own ROS_DOMAIN_ID; needs ros-jazzy-nav2-loopback-sim and
 ros-jazzy-nav2-map-server."""
 from launch import LaunchDescription
@@ -57,7 +59,7 @@ def launch_setup(context):
 
     actions = [
         # With SLAM mapping, map is where the simulator started: odom.
-        Node(package="robot_description", executable="exact_scan.py",
+        Node(package="robot_description", executable="simulated_lidar.py",
              arguments=[sim_map_path, LaunchConfiguration("noise_m"),
                         "odom" if explore else "map"]),
         Node(package="robot_description", executable="start_pose.py"),

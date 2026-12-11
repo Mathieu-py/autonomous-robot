@@ -4,9 +4,9 @@ mapped, how near the walls its centre came and how far off it ended. The worlds 
 each on a ROS_DOMAIN_ID of its own, so they can't see each other or the robot.
 Laptop only; needs sim.launch.py's packages and the workspace built.
 Run, with ROS 2 and the workspace sourced:
-  python3 tools/sim_explore.py ~/maps/room-sealed ~/maps/room2-leaky
-Worlds are maps, named without the extension, closed all round: seal_map.py's
-or leaky_map.py's. Each run's logs and bag go in ~/sim/<date and time>/<world>.
+  python3 tools/sim_explore.py ~/maps/room-solid ~/maps/room2-hollow
+Worlds are maps, named without the extension, closed all round: solid_world.py's
+or hollow_world.py's. Each run's logs and bag go in ~/sim/<date and time>/<world>.
 Give a world twice to run it twice. It prints a row a run, and fails if any
 run didn't get back to the start."""
 import concurrent.futures
@@ -22,9 +22,9 @@ import time
 import numpy as np
 
 from bag_reader import bag_messages, header_stamp_s
-from exact_scan import load_map
-from leaky_map import grown, joined_to
+from hollow_world import grown, joined_to
 from odom_drive import yaw_from_quaternion
+from simulated_lidar import load_map
 from standing_drift import nearest
 
 FIRST_DOMAIN_ID = 60

@@ -64,7 +64,8 @@ std::vector<Point2d> bend_left() {
   const double radius_m = kBendingLeft.speed_mps / kBendingLeft.turn_radps;
   std::vector<Point2d> points;
   for (double angle = 0.0; angle <= 0.3 + 1e-9; angle += 0.05 / radius_m) {
-    points.push_back({radius_m * std::sin(angle), radius_m * (1.0 - std::cos(angle))});
+    points.push_back(
+        {radius_m * std::sin(angle), radius_m * (1.0 - std::cos(angle))});
   }
   return points;
 }
@@ -91,16 +92,18 @@ double nearest_while_going_round(Pose2d robot,
     for (const Point2d& p : scans[tick % scans.size()]) {
       seen.push_back(point_relative_to(robot, p));
     }
-    const Velocity v = ramp.step_toward(
-        kPlanner.choose(ramp.current(), std::nullopt, {}, point_relative_to(robot, target),
-                        seen, kCruiseSpeedMps),
-        kPeriodS);
+    const Velocity v =
+        ramp.step_toward(kPlanner.choose(ramp.current(), std::nullopt, {},
+                                         point_relative_to(robot, target), seen,
+                                         kCruiseSpeedMps),
+                         kPeriodS);
     robot.x_m += v.speed_mps * std::cos(robot.yaw_rad) * kPeriodS;
     robot.y_m += v.speed_mps * std::sin(robot.yaw_rad) * kPeriodS;
     robot.yaw_rad += v.turn_radps * kPeriodS;
     for (const Point2d& p : scans.front()) {
-      nearest_m = std::min(nearest_m, std::hypot(p.x_m - robot.x_m, p.y_m - robot.y_m) -
-                                          kRobotRadiusM);
+      nearest_m =
+          std::min(nearest_m, std::hypot(p.x_m - robot.x_m, p.y_m - robot.y_m) -
+                                  kRobotRadiusM);
     }
   }
   return nearest_m;
@@ -110,7 +113,8 @@ double nearest_while_going_round(Pose2d robot,
 
 TEST(LocalPlanner, KeepsPurePursuitsCommandWithNothingInTheWay) {
   const Velocity preferred{0.2, 0.3};
-  EXPECT_EQ(kPlanner.choose(kCruising, preferred, {}, {1.0, 0.0}, {}, kCruiseSpeedMps),
+  EXPECT_EQ(kPlanner.choose(kCruising, preferred, {}, {1.0, 0.0}, {},
+                            kCruiseSpeedMps),
             preferred);
 }
 
@@ -118,9 +122,11 @@ TEST(LocalPlanner, KeepsPurePursuitsCommandWithNothingInTheWay) {
 // the goal, so its command goes through.
 TEST(LocalPlanner, KeepsPurePursuitsCommandToAGoalShortOfAWall) {
   const std::vector<Point2d> wall = wall_ahead(0.1 + 0.2 + kRobotRadiusM);
-  EXPECT_NE(kPlanner.choose(kCruising, kCruising, {}, {0.1, 0.0}, wall, kCruiseSpeedMps),
+  EXPECT_NE(kPlanner.choose(kCruising, kCruising, {}, {0.1, 0.0}, wall,
+                            kCruiseSpeedMps),
             kCruising);
-  EXPECT_EQ(kPlanner.choose(kCruising, kCruising, {}, {0.1, 0.0}, wall, kCruiseSpeedMps, 0.1),
+  EXPECT_EQ(kPlanner.choose(kCruising, kCruising, {}, {0.1, 0.0}, wall,
+                            kCruiseSpeedMps, 0.1),
             kCruising);
 }
 
@@ -129,7 +135,8 @@ TEST(LocalPlanner, ChecksPurePursuitsCommandAsFarAsItsLookahead) {
   const Velocity fast{0.4, 0.0};
   const std::vector<Point2d> wall = wall_ahead(0.4 + 0.2 + kRobotRadiusM);
   EXPECT_EQ(kPlanner.choose(fast, fast, {}, {0.4, 0.0}, wall, 0.4), fast);
-  EXPECT_NE(kPlanner.choose(fast, fast, {}, {0.4, 0.0}, wall_ahead(0.4 + kRobotRadiusM), 0.4),
+  EXPECT_NE(kPlanner.choose(fast, fast, {}, {0.4, 0.0},
+                            wall_ahead(0.4 + kRobotRadiusM), 0.4),
             fast);
 }
 
@@ -139,13 +146,14 @@ TEST(LocalPlanner, KeepsPurePursuitsCommandPastAWallBeside) {
     wall.push_back({x, 0.4});
   }
   const Velocity preferred{0.2, 0.0};
-  EXPECT_EQ(kPlanner.choose(kCruising, preferred, {}, {1.0, 0.0}, wall, kCruiseSpeedMps),
+  EXPECT_EQ(kPlanner.choose(kCruising, preferred, {}, {1.0, 0.0}, wall,
+                            kCruiseSpeedMps),
             preferred);
 }
 
 TEST(LocalPlanner, RefusesPurePursuitCuttingNearerAWallThanThePathGoes) {
-  EXPECT_NE(kPlanner.choose(kCruising, kBendingLeft, straight_ahead(), {1.0, 0.0},
-                            wall_along(0.247), kCruiseSpeedMps),
+  EXPECT_NE(kPlanner.choose(kCruising, kBendingLeft, straight_ahead(),
+                            {1.0, 0.0}, wall_along(0.247), kCruiseSpeedMps),
             kBendingLeft);
 }
 
@@ -158,7 +166,8 @@ TEST(LocalPlanner, KeepsPurePursuitsCommandWhereThePathRunsAsNearAWall) {
 TEST(LocalPlanner, GivesABoxRoomGoingRoundWhereThereIsSpace) {
   const std::vector<Point2d> obstacle = box(0.6, 0.0, 0.3);
   for (const double start_y_m : {0.0, -0.1, -0.2, -0.31}) {
-    EXPECT_GE(nearest_while_going_round({0.0, start_y_m, 0.0}, {obstacle}, {1.2, 0.0}, 8.0),
+    EXPECT_GE(nearest_while_going_round({0.0, start_y_m, 0.0}, {obstacle},
+                                        {1.2, 0.0}, 8.0),
               0.05)
         << "starting at y " << start_y_m;
   }
@@ -174,8 +183,9 @@ TEST(LocalPlanner, SteersRoundABoxAhead) {
 }
 
 TEST(LocalPlanner, WaitsFacingATargetBehindAWallWithNoWayRound) {
-  const Velocity chosen = kPlanner.choose(kCruising, kCruising, {}, {1.0, 0.0},
-                                          wall_across(0.25, 2.0), kCruiseSpeedMps);
+  const Velocity chosen =
+      kPlanner.choose(kCruising, kCruising, {}, {1.0, 0.0},
+                      wall_across(0.25, 2.0), kCruiseSpeedMps);
   EXPECT_EQ(chosen.speed_mps, 0.0);
 }
 
@@ -193,19 +203,20 @@ TEST(LocalPlanner, DrivesAwayFromSomethingAlreadyTooNear) {
 }
 
 TEST(LocalPlanner, NeverDrivesNearerSomethingAlreadyTooNear) {
-  const Velocity chosen =
-      kPlanner.choose({}, kCruising, {}, {1.0, 0.0}, {{0.15, 0.0}}, kCruiseSpeedMps);
+  const Velocity chosen = kPlanner.choose({}, kCruising, {}, {1.0, 0.0},
+                                          {{0.15, 0.0}}, kCruiseSpeedMps);
   EXPECT_EQ(chosen.speed_mps, 0.0);
 }
 
 TEST(LocalPlanner, StaysUnderTheTopSpeedNearTheGoal) {
   const std::vector<Point2d> obstacle = box(0.55, 0.0, 0.3);
-  const Velocity chosen =
-      kPlanner.choose({0.05, 0.0}, Velocity{0.05, 0.0}, {}, {0.9, 0.0}, obstacle, 0.05);
+  const Velocity chosen = kPlanner.choose({0.05, 0.0}, Velocity{0.05, 0.0}, {},
+                                          {0.9, 0.0}, obstacle, 0.05);
   EXPECT_LE(chosen.speed_mps, 0.05);
 }
 
-TEST(LocalPlanner, HeadsForTheTargetWhenThePathAheadIsBlockedButItsMoveIsClear) {
+TEST(LocalPlanner,
+     HeadsForTheTargetWhenThePathAheadIsBlockedButItsMoveIsClear) {
   const Velocity chosen =
       kPlanner.choose({}, std::nullopt, {}, {1.0, 0.0}, {}, kCruiseSpeedMps);
   EXPECT_GT(chosen.speed_mps, 0.0);
@@ -214,8 +225,9 @@ TEST(LocalPlanner, HeadsForTheTargetWhenThePathAheadIsBlockedButItsMoveIsClear) 
 
 TEST(LocalPlanner, StartsRoundABoxEarlyOnceThePathAheadIsBlocked) {
   // A box 0.9 m ahead, which straight ahead wouldn't reach within the horizon.
-  const Velocity chosen = kPlanner.choose(kCruising, std::nullopt, {}, {1.6, 0.0},
-                                          box(0.9, 0.0, 0.3), kCruiseSpeedMps);
+  const Velocity chosen =
+      kPlanner.choose(kCruising, std::nullopt, {}, {1.6, 0.0},
+                      box(0.9, 0.0, 0.3), kCruiseSpeedMps);
   EXPECT_NE(chosen.turn_radps, 0.0);
 }
 
@@ -226,30 +238,35 @@ TEST(DistanceField, IsAboutTheStraightLineInTheOpen) {
 
 TEST(DistanceField, CountsTheWayPastSomethingNearExtra) {
   const DistanceField open({}, {1.0, 0.0}, kRobotRadiusM, kRobotRadiusM + 0.1);
-  const DistanceField near({{0.5, 0.2}}, {1.0, 0.0}, kRobotRadiusM, kRobotRadiusM + 0.1);
+  const DistanceField near({{0.5, 0.2}}, {1.0, 0.0}, kRobotRadiusM,
+                           kRobotRadiusM + 0.1);
   EXPECT_GT(near.at({0.0, 0.0}), open.at({0.0, 0.0}) + 0.02);
 }
 
 TEST(DistanceField, CountsDrivingNearSomethingExtraButNotInTheOpen) {
-  const DistanceField field({{0.3, 0.2}}, {1.0, 0.0}, kRobotRadiusM, kRobotRadiusM + 0.1);
+  const DistanceField field({{0.3, 0.2}}, {1.0, 0.0}, kRobotRadiusM,
+                            kRobotRadiusM + 0.1);
   EXPECT_GT(field.extra_m({{0.3, 0.0, 0.0}}), 0.0);
   EXPECT_EQ(field.extra_m({{0.3, -0.3, 0.0}}), 0.0);
 }
 
 TEST(DistanceField, GoesRoundAnObstacle) {
-  const DistanceField field(wall_across(0.5, 0.4), {1.0, 0.0}, kRobotRadiusM, kRobotRadiusM + 0.1);
+  const DistanceField field(wall_across(0.5, 0.4), {1.0, 0.0}, kRobotRadiusM,
+                            kRobotRadiusM + 0.1);
   EXPECT_GT(field.at({0.0, 0.0}), 1.2);
   EXPECT_TRUE(std::isfinite(field.at({0.0, 0.0})));
 }
 
 TEST(DistanceField, IsInfiniteWhereTheRobotCannotBe) {
-  const DistanceField field({{0.5, 0.0}}, {1.0, 0.0}, kRobotRadiusM, kRobotRadiusM + 0.1);
+  const DistanceField field({{0.5, 0.0}}, {1.0, 0.0}, kRobotRadiusM,
+                            kRobotRadiusM + 0.1);
   EXPECT_FALSE(std::isfinite(field.at({0.5, 0.05})));
   EXPECT_FALSE(std::isfinite(field.at({5.0, 0.0})));  // off the grid
 }
 
 TEST(DistanceField, BringsAFarTargetOntoTheGrid) {
-  const DistanceField field({}, {10.0, 0.0}, kRobotRadiusM, kRobotRadiusM + 0.1);
+  const DistanceField field({}, {10.0, 0.0}, kRobotRadiusM,
+                            kRobotRadiusM + 0.1);
   EXPECT_TRUE(std::isfinite(field.at({0.0, 0.0})));
 }
 
@@ -266,7 +283,8 @@ TEST(DistanceField, PointsTheWayRoundAWall) {
   for (double y = -0.6; y <= 0.3 + 1e-9; y += 0.02) {
     wall.push_back({0.4, y});
   }
-  const DistanceField field(wall, {1.0, 0.0}, kRobotRadiusM, kRobotRadiusM + 0.1);
+  const DistanceField field(wall, {1.0, 0.0}, kRobotRadiusM,
+                            kRobotRadiusM + 0.1);
   const auto way = field.way_rad({0.0, 0.0});
   ASSERT_TRUE(way.has_value());
   EXPECT_GT(std::remainder(*way, 2.0 * std::numbers::pi), 0.3);
@@ -284,15 +302,17 @@ TEST(LocalPlanner, TurnsTowardTheWayOutWhenHemmedIn) {
 TEST(LocalPlanner, SlidesPastSomethingInsideTheMarginBesideIt) {
   // As in the simulator: a point beside the robot, a little ahead, 1.5 cm
   // from its edge. Driving on, the gap shrinks 0.4 mm before it opens.
-  const Velocity chosen = kPlanner.choose({}, Velocity{0.2, 0.05}, {}, {0.43, 0.02},
-                                          {{0.010, 0.142}}, kCruiseSpeedMps);
+  const Velocity chosen =
+      kPlanner.choose({}, Velocity{0.2, 0.05}, {}, {0.43, 0.02},
+                      {{0.010, 0.142}}, kCruiseSpeedMps);
   EXPECT_GT(chosen.speed_mps, 0.0);
 }
 
 TEST(LocalPlanner, KeepsTheMarginTickAfterTickRoundABoxCorner) {
   const std::vector<Point2d> obstacle = box(0.6, 0.0, 0.3);
   for (const double start_y_m : {-0.31, -0.32, -0.34}) {
-    EXPECT_GE(nearest_while_going_round({0.0, start_y_m, 0.0}, {obstacle}, {1.2, 0.0}, 8.0),
+    EXPECT_GE(nearest_while_going_round({0.0, start_y_m, 0.0}, {obstacle},
+                                        {1.2, 0.0}, 8.0),
               LocalPlanner::kMarginM - LocalPlanner::kApproachSlackM - 0.001)
         << "starting at y " << start_y_m;
   }
@@ -301,10 +321,13 @@ TEST(LocalPlanner, KeepsTheMarginTickAfterTickRoundABoxCorner) {
 TEST(LocalPlanner, NeverCreepsInOnALidarThatJumps) {
   // As the simulator's at a box's corner: every other scan sees it 1 cm
   // further than it is. Each could let it a little nearer than the last.
-  const std::vector<std::vector<Point2d>> scans{box(0.6, 0.0, 0.3), box(0.6, 0.0, 0.28)};
+  const std::vector<std::vector<Point2d>> scans{box(0.6, 0.0, 0.3),
+                                                box(0.6, 0.0, 0.28)};
   for (const double start_y_m : {-0.31, -0.32, -0.34}) {
-    EXPECT_GE(nearest_while_going_round({0.0, start_y_m, 0.0}, scans, {1.2, 0.0}, 8.0),
-              LocalPlanner::kMarginM - LocalPlanner::kApproachSlackM - 0.01 - 0.001)
+    EXPECT_GE(
+        nearest_while_going_round({0.0, start_y_m, 0.0}, scans, {1.2, 0.0},
+                                  8.0),
+        LocalPlanner::kMarginM - LocalPlanner::kApproachSlackM - 0.01 - 0.001)
         << "starting at y " << start_y_m;
   }
 }
@@ -319,10 +342,11 @@ TEST(LocalPlanner, DrivesOnFromJustOutsideTheMarginOfABoxCorner) {
   const Point2d up{-0.247, 0.969};    // its side face, to the left
   std::vector<Point2d> obstacle;
   for (double d = 0.0; d <= 0.3 + 1e-9; d += 0.02) {
-    obstacle.push_back({corner.x_m + along.x_m * d, corner.y_m + along.y_m * d});
+    obstacle.push_back(
+        {corner.x_m + along.x_m * d, corner.y_m + along.y_m * d});
     obstacle.push_back({corner.x_m + up.x_m * d, corner.y_m + up.y_m * d});
   }
-  const Velocity chosen =
-      kPlanner.choose({}, std::nullopt, {}, {0.50, 0.25}, obstacle, kCruiseSpeedMps);
+  const Velocity chosen = kPlanner.choose({}, std::nullopt, {}, {0.50, 0.25},
+                                          obstacle, kCruiseSpeedMps);
   EXPECT_GT(chosen.speed_mps, 0.0);
 }

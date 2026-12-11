@@ -62,7 +62,8 @@ TEST(BumperRecovery, MeasuresHowFarItsBackedByOdometry) {
   drive(recovery, robot, 60);
   EXPECT_NEAR(distance_m(robot, by_odometry), BumperRecovery::kBackUpM, kStepM);
   const auto points = recovery.hit_points();
-  EXPECT_NEAR(points[points.size() / 2].y_m, kHitPose.y_m + BumperRecovery::kHitRadiusM, 1e-9);
+  EXPECT_NEAR(points[points.size() / 2].y_m,
+              kHitPose.y_m + BumperRecovery::kHitRadiusM, 1e-9);
 }
 
 TEST(BumperRecovery, StopsBackingUpAfterFourSecondsIfStuck) {
@@ -103,7 +104,8 @@ TEST(BumperRecovery, RemembersTheHitJustPastTheBumpersFront) {
   EXPECT_NEAR(middle.x_m, 1.0, 1e-9);
   EXPECT_NEAR(middle.y_m, 2.0 + BumperRecovery::kHitRadiusM, 1e-9);
   for (const auto& p : points) {
-    EXPECT_NEAR(std::hypot(p.x_m - 1.0, p.y_m - 2.0), BumperRecovery::kHitRadiusM, 1e-9);
+    EXPECT_NEAR(std::hypot(p.x_m - 1.0, p.y_m - 2.0),
+                BumperRecovery::kHitRadiusM, 1e-9);
     EXPECT_GT(p.y_m, 2.0);  // all in front
   }
 }

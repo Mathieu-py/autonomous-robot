@@ -23,7 +23,7 @@ import numpy as np
 
 from bag_reader import bag_messages, header_stamp_s
 from odom_drive import PoseTracker, moves_for, yaw_from_quaternion
-from runs import on_spans
+from spans import on_spans
 
 EKF_TOPIC = "/ekf/odom"
 ESTIMATES = {EKF_TOPIC: "our EKF",

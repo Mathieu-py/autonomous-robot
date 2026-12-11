@@ -38,15 +38,6 @@ TEST(DiffDriveOdometry, StartsAtZeroWhateverTheWheelAngles) {
   EXPECT_DOUBLE_EQ(odometry.pose().yaw_rad, 0.0);
 }
 
-TEST(DiffDriveOdometry, DrivesStraightAhead) {
-  DiffDriveOdometry odometry(kGeometry);
-  odometry.update(0.0, 0.0);
-  drive(odometry, 1.0, 1.0);
-  EXPECT_NEAR(odometry.pose().x_m, 1.0, 1e-9);
-  EXPECT_NEAR(odometry.pose().y_m, 0.0, 1e-9);
-  EXPECT_NEAR(odometry.pose().yaw_rad, 0.0, 1e-9);
-}
-
 TEST(DiffDriveOdometry, DrivesStraightAlongItsHeading) {
   DiffDriveOdometry odometry(kGeometry);
   odometry.update(0.0, 0.0);

@@ -35,13 +35,15 @@ Drawing room_open_to_the_right() {
 }
 
 CostGrid grid_if_floor(const Drawing& rows) {
-  return CostGrid(robot_nav::with_unmapped_as_floor(occupancy_from(rows)), rows.front().size(),
-                  rows.size(), kResolutionM, kRobotRadiusM, kInflationRadiusM);
+  return CostGrid(robot_nav::with_unmapped_as_floor(occupancy_from(rows)),
+                  rows.front().size(), rows.size(), kResolutionM, kRobotRadiusM,
+                  kInflationRadiusM);
 }
 
 std::vector<Frontier> frontiers_from(const Drawing& rows, Cell robot) {
   const CostGrid grid = grid_from(rows);
-  return robot_nav::find_frontiers(occupancy_from(rows), grid, grid_if_floor(rows),
+  return robot_nav::find_frontiers(occupancy_from(rows), grid,
+                                   grid_if_floor(rows),
                                    AStar(grid).costs_from(robot), kPlacement);
 }
 
@@ -50,7 +52,8 @@ std::vector<Frontier> frontiers_from(const Drawing& rows, Cell robot) {
 TEST(Frontiers, FillsAnUnmappedSpeckInOpenFloor) {
   Drawing rows = open_drawing(9, 9);
   draw(rows, {4, 4}, '?');
-  const std::vector<int8_t> filled = robot_nav::with_specks_filled(occupancy_from(rows), 9, 9);
+  const std::vector<int8_t> filled =
+      robot_nav::with_specks_filled(occupancy_from(rows), 9, 9);
   EXPECT_EQ(filled[4 * 9 + 4], 0);
 }
 
@@ -61,7 +64,8 @@ TEST(Frontiers, KeepsTheStraightEdgeOfUnmappedSpace) {
 }
 
 TEST(Frontiers, FindsTheEdgeOfUnmappedSpaceAsOneFrontier) {
-  const std::vector<Frontier> frontiers = frontiers_from(room_open_to_the_right(), {5, 10});
+  const std::vector<Frontier> frontiers =
+      frontiers_from(room_open_to_the_right(), {5, 10});
   ASSERT_EQ(frontiers.size(), 1u);
   EXPECT_EQ(frontiers[0].points.size(), 18u);  // column 19, rows 1 to 18
   for (const auto& point : frontiers[0].points) {
@@ -71,7 +75,8 @@ TEST(Frontiers, FindsTheEdgeOfUnmappedSpaceAsOneFrontier) {
 
 TEST(Frontiers, GoesNoNearerThanItMustToSeePast) {
   // Clear of the walls' extra cost.
-  const std::vector<Frontier> frontiers = frontiers_from(room_open_to_the_right(), {8, 10});
+  const std::vector<Frontier> frontiers =
+      frontiers_from(room_open_to_the_right(), {8, 10});
   ASSERT_EQ(frontiers.size(), 1u);
   ASSERT_TRUE(frontiers[0].goal);
   // Column 9 is 0.5 m from column 19; the robot's row is the cheapest way.
@@ -83,9 +88,9 @@ TEST(Frontiers, LooksPastPlacesToAvoid) {
   const Drawing rows = room_open_to_the_right();
   const CostGrid grid = grid_from(rows);
   const robot_nav::Point2d tried = kPlacement.centre_of({9, 10});
-  const std::vector<Frontier> frontiers =
-      robot_nav::find_frontiers(occupancy_from(rows), grid, grid_if_floor(rows),
-                                AStar(grid).costs_from({8, 10}), kPlacement, {tried}, 0.5);
+  const std::vector<Frontier> frontiers = robot_nav::find_frontiers(
+      occupancy_from(rows), grid, grid_if_floor(rows),
+      AStar(grid).costs_from({8, 10}), kPlacement, {tried}, 0.5);
   ASSERT_EQ(frontiers.size(), 1u);
   ASSERT_TRUE(frontiers[0].goal);
   const Cell goal = kPlacement.cell_at(*frontiers[0].goal);
@@ -126,7 +131,8 @@ TEST(Frontiers, GivesNoGoalForOneItCantReach) {
 TEST(Frontiers, GivesNoGoalForOneInsideFurniture) {
   Drawing rows = open_drawing(40, 40);
   for (int i = 15; i <= 25; ++i) {
-    for (const Cell wall : {Cell{i, 15}, Cell{i, 25}, Cell{15, i}, Cell{25, i}}) {
+    for (const Cell wall :
+         {Cell{i, 15}, Cell{i, 25}, Cell{15, i}, Cell{25, i}}) {
       draw(rows, wall, '#');
     }
   }

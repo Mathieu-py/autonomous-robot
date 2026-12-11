@@ -25,7 +25,7 @@ add_executable(firmware_tests
   imu_reading_test.cpp
   periodic_timer_test.cpp
   phase_sequence_test.cpp
-  pi_lines_test.cpp
+  pi_protocol_test.cpp
   pwm_levels_test.cpp
   safety_test.cpp
   speed_controller_test.cpp
@@ -38,6 +38,6 @@ add_executable(firmware_tests
   ../src/drive/safety.cpp
   ../src/drive/speed_controller.cpp
   ../src/drive/wheel.cpp
-  ../src/pi_lines.cpp)
+  ../src/pi_protocol.cpp)
 target_link_libraries(firmware_tests GTest::gtest_main)
 gtest_discover_tests(firmware_tests)
