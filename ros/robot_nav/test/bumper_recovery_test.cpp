@@ -6,6 +6,7 @@
 #include <numbers>
 
 using robot_nav::BumperRecovery;
+using robot_nav::distance_m;
 using robot_nav::Pose2d;
 using robot_nav::Velocity;
 
@@ -26,10 +27,6 @@ Velocity drive(BumperRecovery& recovery, Pose2d& robot, int periods) {
     robot.y_m += command.speed_mps * std::sin(robot.yaw_rad) * kPeriodS;
   }
   return command;
-}
-
-double distance_m(const Pose2d& a, const Pose2d& b) {
-  return std::hypot(a.x_m - b.x_m, a.y_m - b.y_m);
 }
 
 }  // namespace

@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <numbers>
 #include <span>
 #include <utility>
 #include <vector>
@@ -143,7 +142,7 @@ class PathFollower {
 
   // sent_turn_radps: the turn rate last sent, which the pose doesn't show yet.
   Velocity velocity_from(const Pose2d& robot_now, double sent_turn_radps,
-                         double cruise_mps = kCruiseSpeedMps) {
+                         double cruise_mps) {
     const Pose2d robot{robot_now.x_m, robot_now.y_m,
                        robot_now.yaw_rad + sent_turn_radps * kDriveLagS};
     if (phase_ == Phase::kDriving && has_arrived(robot)) {
@@ -173,18 +172,14 @@ class PathFollower {
 
   Velocity driving_velocity(const Pose2d& robot, double cruise_mps) {
     const Pose2d& target = lookahead_point(robot);
-    const double dx = target.x_m - robot.x_m;
-    const double dy = target.y_m - robot.y_m;
-    const double ahead_m =
-        dx * std::cos(robot.yaw_rad) + dy * std::sin(robot.yaw_rad);
-    const double left_m =
-        -dx * std::sin(robot.yaw_rad) + dy * std::cos(robot.yaw_rad);
-    const double bearing_rad = std::atan2(left_m, ahead_m);
+    const Point2d ahead = point_relative_to(robot, {target.x_m, target.y_m});
+    const double bearing_rad = std::atan2(ahead.y_m, ahead.x_m);
     if (std::abs(bearing_rad) > kSpotTurnThresholdRad) {
       return turning_toward(bearing_rad);
     }
     // The arc through the robot and the target, tangent to its heading.
-    const double curvature = 2.0 * left_m / (dx * dx + dy * dy);
+    const double curvature =
+        2.0 * ahead.y_m / (ahead.x_m * ahead.x_m + ahead.y_m * ahead.y_m);
     const double speed_mps = regulated_speed_mps(
         curvature, distance_m(robot, path_.back()), cruise_mps);
     return {speed_mps, speed_mps * curvature};
@@ -221,22 +216,20 @@ class PathFollower {
     return std::min(speed_mps, kMaxDrivingTurnRadps / std::abs(curvature));
   }
 
-  // Solves v x lag + v^2 / (2 x braking) = distance_m.
-  static double stoppable_speed_mps(double distance_m) {
-    return kBrakingMps2 * (std::sqrt(kDriveLagS * kDriveLagS +
-                                     2.0 * distance_m / kBrakingMps2) -
-                           kDriveLagS);
+  // The speed whose stopping_distance_m, braking at kBrakingMps2, is stop_m.
+  static double stoppable_speed_mps(double stop_m) {
+    return kBrakingMps2 *
+           (std::sqrt(kDriveLagS * kDriveLagS + 2.0 * stop_m / kBrakingMps2) -
+            kDriveLagS);
   }
 
   // Beside or behind it, driving on would only circle back for it.
   bool has_arrived(const Pose2d& robot) const {
-    const Pose2d& goal = path_.back();
-    const double distance = distance_m(robot, goal);
-    const double goal_ahead_m =
-        (goal.x_m - robot.x_m) * std::cos(robot.yaw_rad) +
-        (goal.y_m - robot.y_m) * std::sin(robot.yaw_rad);
+    const Pose2d& end = path_.back();
+    const double distance = distance_m(robot, end);
+    const double end_ahead_m = point_relative_to(robot, {end.x_m, end.y_m}).x_m;
     return distance < kArrivalDistanceM ||
-           (distance < kGoalToleranceM && goal_ahead_m <= 0.0);
+           (distance < kGoalToleranceM && end_ahead_m <= 0.0);
   }
 
   static Velocity turning_toward(double angle_rad) {
@@ -263,12 +256,7 @@ class PathFollower {
   }
 
   double goal_heading_error_rad(const Pose2d& robot) const {
-    return std::remainder(path_.back().yaw_rad - robot.yaw_rad,
-                          2.0 * std::numbers::pi);
-  }
-
-  static double distance_m(const Pose2d& a, const Pose2d& b) {
-    return std::hypot(a.x_m - b.x_m, a.y_m - b.y_m);
+    return wrapped_angle_rad(path_.back().yaw_rad - robot.yaw_rad);
   }
 
   std::vector<Pose2d> path_;

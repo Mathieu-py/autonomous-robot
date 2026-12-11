@@ -44,7 +44,8 @@ std::vector<Frontier> frontiers_from(const Drawing& rows, Cell robot) {
   const CostGrid grid = grid_from(rows);
   return robot_nav::find_frontiers(occupancy_from(rows), grid,
                                    grid_if_floor(rows),
-                                   AStar(grid).costs_from(robot), kPlacement);
+                                   AStar(grid).costs_from(robot), kPlacement,
+                                   /*avoid=*/{}, /*avoid_m=*/0.0);
 }
 
 }  // namespace

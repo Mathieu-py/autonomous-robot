@@ -120,13 +120,20 @@ int main(int argc, char** argv) {
   std::signal(SIGINT, robot_nav::request_exit);
   std::signal(SIGTERM, robot_nav::request_exit);
   std::signal(SIGHUP, robot_nav::request_exit);
-  const auto node = std::make_shared<robot_nav::SafetyStopNode>();
-  rclcpp::executors::SingleThreadedExecutor executor;
-  executor.add_node(node);
-  while (!robot_nav::is_exit_requested) {
-    executor.spin_once(std::chrono::milliseconds(100));
+  try {
+    const auto node = std::make_shared<robot_nav::SafetyStopNode>();
+    rclcpp::executors::SingleThreadedExecutor executor;
+    executor.add_node(node);
+    while (!robot_nav::is_exit_requested) {
+      executor.spin_once(std::chrono::milliseconds(100));
+    }
+    node->stop_on_exit();
+  } catch (const std::exception& error) {
+    // E.g. started without config/robot.yaml.
+    RCLCPP_FATAL(rclcpp::get_logger("safety_stop"), "%s", error.what());
+    rclcpp::shutdown();
+    return 1;
   }
-  node->stop_on_exit();
   rclcpp::shutdown();
   return 0;
 }

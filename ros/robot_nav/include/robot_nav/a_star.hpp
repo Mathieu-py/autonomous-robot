@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <functional>
 #include <limits>
+#include <optional>
 #include <queue>
 #include <utility>
 #include <vector>
@@ -21,16 +22,39 @@ class AStar {
 
   // Start and goal on the grid; empty when no path reaches the goal.
   std::vector<Cell> plan(Cell start, Cell goal) const {
+    const Search search = searched(start, goal);
+    if (!std::isfinite(search.costs[grid_.index(goal)])) {
+      return {};
+    }
+    return trace_back(search.came_from, goal);
+  }
+
+  // Each cell's cheapest cost from start, by index; infinite where unreachable.
+  std::vector<double> costs_from(Cell start) const {
+    return searched(start, std::nullopt).costs;
+  }
+
+ private:
+  static constexpr int kNoCell = -1;
+
+  // By cell index.
+  struct Search {
+    std::vector<double> costs;
+    std::vector<int> came_from;
+  };
+
+  // A* to the goal, else Dijkstra over every cell it can reach.
+  Search searched(Cell start, std::optional<Cell> goal) const {
     const size_t cell_count = grid_.width() * grid_.height();
-    std::vector<double> cost_from_start(
-        cell_count, std::numeric_limits<double>::infinity());
-    std::vector<int> came_from(cell_count, kNoCell);
+    Search search{std::vector<double>(cell_count,
+                                      std::numeric_limits<double>::infinity()),
+                  std::vector<int>(cell_count, kNoCell)};
     std::vector<bool> is_settled(cell_count, false);
     using Candidate = std::pair<double, int>;  // estimated total cost, index
     std::priority_queue<Candidate, std::vector<Candidate>, std::greater<>>
         candidates;
 
-    cost_from_start[grid_.index(start)] = 0.0;
+    search.costs[grid_.index(start)] = 0.0;
     candidates.push({lowest_cost(start, goal), grid_.index(start)});
     while (!candidates.empty()) {
       const int current = candidates.top().second;
@@ -41,57 +65,23 @@ class AStar {
       is_settled[current] = true;
       const Cell cell = grid_.cell(current);
       if (cell == goal) {
-        return trace_back(came_from, goal);
+        break;
       }
       for (const Cell step : kNeighbourSteps) {
         const Cell next{cell.col + step.col, cell.row + step.row};
         if (!can_step(cell, next)) {
           continue;
         }
-        const double cost = cost_from_start[current] + step_cost(cell, next);
-        if (cost < cost_from_start[grid_.index(next)]) {
-          cost_from_start[grid_.index(next)] = cost;
-          came_from[grid_.index(next)] = current;
+        const double cost = search.costs[current] + step_cost(cell, next);
+        if (cost < search.costs[grid_.index(next)]) {
+          search.costs[grid_.index(next)] = cost;
+          search.came_from[grid_.index(next)] = current;
           candidates.push({cost + lowest_cost(next, goal), grid_.index(next)});
         }
       }
     }
-    return {};
+    return search;
   }
-
-  // Each cell's cheapest cost from start, by index; infinite where unreachable.
-  std::vector<double> costs_from(Cell start) const {
-    std::vector<double> costs(grid_.width() * grid_.height(),
-                              std::numeric_limits<double>::infinity());
-    using Candidate = std::pair<double, int>;  // cost, index
-    std::priority_queue<Candidate, std::vector<Candidate>, std::greater<>>
-        candidates;
-    costs[grid_.index(start)] = 0.0;
-    candidates.push({0.0, grid_.index(start)});
-    while (!candidates.empty()) {
-      const auto [cost, current] = candidates.top();
-      candidates.pop();
-      if (cost > costs[current]) {
-        continue;  // queued again since, more cheaply
-      }
-      const Cell cell = grid_.cell(current);
-      for (const Cell step : kNeighbourSteps) {
-        const Cell next{cell.col + step.col, cell.row + step.row};
-        if (!can_step(cell, next)) {
-          continue;
-        }
-        const double next_cost = cost + step_cost(cell, next);
-        if (next_cost < costs[grid_.index(next)]) {
-          costs[grid_.index(next)] = next_cost;
-          candidates.push({next_cost, grid_.index(next)});
-        }
-      }
-    }
-    return costs;
-  }
-
- private:
-  static constexpr int kNoCell = -1;
 
   // From a cell too near a wall, where teleop or drift can leave the robot, it
   // may only step to one further from the wall.
@@ -118,9 +108,13 @@ class AStar {
   }
 
   // A*'s heuristic: the cost through open space, so never an overestimate.
-  double lowest_cost(Cell from, Cell to) const {
-    const int d_col = std::abs(to.col - from.col);
-    const int d_row = std::abs(to.row - from.row);
+  // Zero without a goal.
+  double lowest_cost(Cell from, std::optional<Cell> to) const {
+    if (!to) {
+      return 0.0;
+    }
+    const int d_col = std::abs(to->col - from.col);
+    const int d_row = std::abs(to->row - from.row);
     return (std::max(d_col, d_row) +
             (std::sqrt(2.0) - 1.0) * std::min(d_col, d_row)) *
            grid_.resolution_m();

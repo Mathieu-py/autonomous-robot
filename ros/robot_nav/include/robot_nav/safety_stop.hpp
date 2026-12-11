@@ -25,8 +25,7 @@ inline bool must_stop(const std::vector<Point2d>& points,
   }
   const double speed_mps = std::abs(command.speed_mps);
   const double reach_m =
-      speed_mps * reaction_s +
-      speed_mps * speed_mps / (2.0 * VelocityRamp::kMaxAccelMps2);
+      stopping_distance_m(speed_mps, reaction_s, VelocityRamp::kMaxAccelMps2);
   const double curvature = command.turn_radps / command.speed_mps;
   const double direction = command.speed_mps > 0.0 ? 1.0 : -1.0;
   const int steps = static_cast<int>(std::ceil(reach_m / kArcCheckStepM));
@@ -39,7 +38,7 @@ inline bool must_stop(const std::vector<Point2d>& points,
                                          (1.0 - std::cos(heading)) / curvature};
     for (const Point2d& p : points) {
       const double now_m = std::hypot(p.x_m, p.y_m);
-      const double then_m = std::hypot(p.x_m - centre.x_m, p.y_m - centre.y_m);
+      const double then_m = distance_m(p, centre);
       if (then_m < std::min(robot_radius_m + kSafetyMarginM, now_m)) {
         return true;
       }

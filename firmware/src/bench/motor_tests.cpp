@@ -2,10 +2,11 @@
 
 #include <array>
 #include <cstdio>
-#include <span>
 
 namespace {
 
+// From a serial viewer connecting to the test starting.
+constexpr uint32_t kTestStartDelayMs = 3000;
 constexpr float kTestTargetRps = 1.0f;
 constexpr uint32_t kIdleStatusIntervalMs = 200;
 
@@ -38,19 +39,11 @@ constexpr Phase kSysIdPhases[] = {
     {0.0f, 0.0f, 2000},    // 7: rest
 };
 
-// print_row's columns match csv_header.
-struct TestSpec {
-  std::span<const Phase> phases = {};
-  bool is_open_loop_power = false;
-  const char* csv_header = "";
-  void (*print_row)(int64_t t_ms, size_t phase,
-                    const PeriodReport& report) = nullptr;
-};
-
 TestSpec spec_for(Mode mode) {
   switch (mode) {
     case Mode::kSpeedTest:
       return {
+          .name = "speed test",
           .phases = kSpeedTestPhases,
           .is_open_loop_power = false,
           .csv_header =
@@ -63,6 +56,7 @@ TestSpec spec_for(Mode mode) {
           }};
     case Mode::kSafetyTest:
       return {
+          .name = "safety test",
           .phases = kSafetyTestPhases,
           .is_open_loop_power = false,
           .csv_header =
@@ -76,7 +70,8 @@ TestSpec spec_for(Mode mode) {
                    stop_reason_name(report.stop_reason));
           }};
     case Mode::kSysIdTest:
-      return {.phases = kSysIdPhases,
+      return {.name = "identification test",
+              .phases = kSysIdPhases,
               .is_open_loop_power = true,
               .csv_header = "t_ms,phase,power,first_speed,second_speed",
               .print_row = [](int64_t t_ms, size_t phase,
@@ -94,8 +89,8 @@ TestSpec spec_for(Mode mode) {
 }  // namespace
 
 MotorTest::MotorTest(Mode mode, absolute_time_t now)
-    : mode_(mode),
-      sequence_(spec_for(mode).phases),
+    : spec_(spec_for(mode)),
+      sequence_(spec_.phases),
       idle_status_timer_(to_us_since_boot(now), kIdleStatusIntervalMs) {}
 
 void MotorTest::start_countdown(absolute_time_t now) {
@@ -103,7 +98,8 @@ void MotorTest::start_countdown(absolute_time_t now) {
     return;
   }
   start_time_ = delayed_by_ms(now, kTestStartDelayMs);
-  announce_test_start(mode_);
+  printf("Serial connected: %s starts in %lu s\n", spec_.name,
+         static_cast<unsigned long>(kTestStartDelayMs / 1000));
 }
 
 void MotorTest::stop_on_input() {
@@ -117,7 +113,7 @@ void MotorTest::stop_on_input() {
 
 Target MotorTest::target(absolute_time_t now) const {
   const float value = sequence_.value(elapsed_ms(now));
-  return {.is_open_loop_power = spec_for(mode_).is_open_loop_power,
+  return {.is_open_loop_power = spec_.is_open_loop_power,
           .first = value,
           .second = value};
 }
@@ -129,9 +125,9 @@ void MotorTest::log(absolute_time_t now, const PeriodReport& report) {
   const bool is_running = sequence_.is_running(t_ms);
   if (is_running) {
     if (!was_running_) {
-      printf("%s\n", spec_for(mode_).csv_header);
+      printf("%s\n", spec_.csv_header);
     }
-    spec_for(mode_).print_row(t_ms, sequence_.phase(t_ms), report);
+    spec_.print_row(t_ms, sequence_.phase(t_ms), report);
   } else if (was_running_) {
     printf("Done\n");
   } else if (idle_status_timer_.tick(to_us_since_boot(now))) {

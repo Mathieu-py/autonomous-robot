@@ -93,12 +93,12 @@ TEST(DiffDriveOdometry, KeepsThePoseWhenTheWheelAnglesRestart) {
 
 TEST(VelocityFromWheels, SpinningLeftIsPositiveAngular) {
   const auto velocity = velocity_from_wheels(-1.0, 1.0, kGeometry);
-  EXPECT_NEAR(velocity.linear_mps, 0.0, 1e-12);
-  EXPECT_NEAR(velocity.angular_radps, 2 * 0.034 / 0.180, 1e-12);
+  EXPECT_NEAR(velocity.speed_mps, 0.0, 1e-12);
+  EXPECT_NEAR(velocity.turn_radps, 2 * 0.034 / 0.180, 1e-12);
 }
 
 TEST(VelocityFromWheels, BothForwardIsForward) {
   const auto velocity = velocity_from_wheels(2.0, 2.0, kGeometry);
-  EXPECT_NEAR(velocity.linear_mps, 0.068, 1e-12);
-  EXPECT_NEAR(velocity.angular_radps, 0.0, 1e-12);
+  EXPECT_NEAR(velocity.speed_mps, 0.068, 1e-12);
+  EXPECT_NEAR(velocity.turn_radps, 0.0, 1e-12);
 }

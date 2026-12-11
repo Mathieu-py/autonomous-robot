@@ -1,8 +1,8 @@
 // /joint_states to /odom.
 
 #include <algorithm>
-#include <array>
 #include <cmath>
+#include <cstddef>
 #include <iterator>
 #include <memory>
 #include <optional>
@@ -26,14 +26,9 @@ constexpr double kUnobservedVariance = 1e6;
 // A longer gap means the bridge restarted, and the counts may be back at 0.
 constexpr double kBridgeRestartGapS = 1.0;
 
-// Rows and columns of an odometry covariance.
-enum class Axis { kX, kY, kZ, kRoll, kPitch, kYaw };
-
-void set_variance(std::array<double, 36>& covariance, Axis axis,
-                  double variance) {
-  const auto i = static_cast<size_t>(axis);
-  covariance[i * 6 + i] = variance;
-}
+// Diagonal indexes in a 6x6 covariance ordered x, y, z, roll, pitch, yaw.
+constexpr size_t kXX = 0, kYY = 7, kZZ = 14, kRollRoll = 21, kPitchPitch = 28,
+                 kYawYaw = 35;
 
 }  // namespace
 
@@ -110,8 +105,8 @@ class WheelOdometryNode : public rclcpp::Node {
   }
 
   void publish(const builtin_interfaces::msg::Time& stamp,
-               const Velocity2D& velocity) {
-    const Pose2D& pose = odometry_.pose();
+               const Velocity& velocity) {
+    const Pose2d& pose = odometry_.pose();
 
     nav_msgs::msg::Odometry odom;
     odom.header.stamp = stamp;
@@ -121,19 +116,19 @@ class WheelOdometryNode : public rclcpp::Node {
     odom.pose.pose.position.y = pose.y_m;
     odom.pose.pose.orientation.z = std::sin(pose.yaw_rad / 2.0);
     odom.pose.pose.orientation.w = std::cos(pose.yaw_rad / 2.0);
-    odom.twist.twist.linear.x = velocity.linear_mps;
-    odom.twist.twist.angular.z = velocity.angular_radps;
-    for (const Axis axis : {Axis::kZ, Axis::kRoll, Axis::kPitch}) {
-      set_variance(odom.pose.covariance, axis, kUnobservedVariance);
-      set_variance(odom.twist.covariance, axis, kUnobservedVariance);
+    odom.twist.twist.linear.x = velocity.speed_mps;
+    odom.twist.twist.angular.z = velocity.turn_radps;
+    auto& pose_covariance = odom.pose.covariance;
+    auto& twist_covariance = odom.twist.covariance;
+    for (const size_t i : {kXX, kYY, kYawYaw}) {
+      pose_covariance[i] = pose_variance_;
     }
-    for (const Axis axis : {Axis::kX, Axis::kY, Axis::kYaw}) {
-      set_variance(odom.pose.covariance, axis, pose_variance_);
+    twist_covariance[kXX] = linear_velocity_variance_;
+    twist_covariance[kYY] = linear_velocity_variance_;  // sideways speed, ~0
+    twist_covariance[kYawYaw] = angular_velocity_variance_;
+    for (const size_t i : {kZZ, kRollRoll, kPitchPitch}) {
+      pose_covariance[i] = twist_covariance[i] = kUnobservedVariance;
     }
-    set_variance(odom.twist.covariance, Axis::kX, linear_velocity_variance_);
-    // Sideways speed, always ~0.
-    set_variance(odom.twist.covariance, Axis::kY, linear_velocity_variance_);
-    set_variance(odom.twist.covariance, Axis::kYaw, angular_velocity_variance_);
     odom_publisher_->publish(odom);
   }
 

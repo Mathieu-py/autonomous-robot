@@ -1,8 +1,9 @@
 #include "drive/drive_command.h"
 
-#include <algorithm>
 #include <cmath>
 #include <cstdlib>
+
+#include "drive/speed_limit.h"
 
 namespace {
 
@@ -33,9 +34,7 @@ std::optional<DriveCommand> parse_line(const char* line, float max_rps) {
   if (*text != '\0') {
     return std::nullopt;
   }
-  // Scaled together, so an over-limit turn keeps its curvature.
-  const float largest_rps = std::max(std::fabs(first), std::fabs(second));
-  const float scale = largest_rps > max_rps ? max_rps / largest_rps : 1.0f;
+  const float scale = limit_scale(first, second, max_rps);
   return DriveCommand{first * scale, second * scale};
 }
 

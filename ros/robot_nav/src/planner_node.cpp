@@ -22,7 +22,7 @@
 #include "robot_nav/frontiers.hpp"
 #include "robot_nav/geometry.hpp"
 #include "robot_nav/local_planner.hpp"
-#include "robot_nav/scan_in_base.hpp"
+#include "robot_nav/ros_conversions.hpp"
 #include "std_msgs/msg/string.hpp"
 #include "tf2_ros/buffer.h"
 #include "tf2_ros/transform_listener.h"
@@ -138,13 +138,10 @@ class PlannerNode : public rclcpp::Node {
     if (goal.header.frame_id != map_frame_) {
       RCLCPP_WARN(get_logger(), "Goal in %s, not the map's frame %s",
                   goal.header.frame_id.c_str(), map_frame_.c_str());
-      goal_.reset();
-      path_.clear();
-      publish_path(path_);
+      stop_driving();
       return;
     }
-    drive_to({goal.pose.position.x, goal.pose.position.y,
-              yaw_rad_from(goal.pose.orientation)});
+    drive_to(pose_from(goal.pose));
   }
 
   // Ignores a late report of an earlier goal.
@@ -215,9 +212,7 @@ class PlannerNode : public rclcpp::Node {
   }
 
   bool is_current_goal(const geometry_msgs::msg::PoseStamped& result) const {
-    return is_same_goal({result.pose.position.x, result.pose.position.y,
-                         yaw_rad_from(result.pose.orientation)},
-                        *goal_);
+    return is_same_goal(pose_from(result.pose), *goal_);
   }
 
   bool is_goal_reachable(const std::vector<double>& costs) const {
@@ -296,9 +291,7 @@ class PlannerNode : public rclcpp::Node {
 
   // Stops the robot if neither the old path nor a new one gets there.
   void replan(const Pose2d& robot) {
-    if (std::hypot(goal_->x_m - robot.x_m, goal_->y_m - robot.y_m) <
-            kMinReplanDistanceM ||
-        path_.size() < 2) {
+    if (distance_m(*goal_, robot) < kMinReplanDistanceM || path_.size() < 2) {
       return;
     }
     const double old_cost = cost_along(robot, rest_of_path(robot));
@@ -317,13 +310,18 @@ class PlannerNode : public rclcpp::Node {
       publish_path(path_);
     } else if (path.empty() && std::isinf(old_cost)) {
       RCLCPP_WARN(get_logger(), "No way to the goal any more: stopping");
-      goal_.reset();
-      path_.clear();
-      publish_path(path_);
+      stop_driving();
       if (is_exploring()) {
         tell_explorer_no_way();
       }
     }
+  }
+
+  // An empty path stops the follower.
+  void stop_driving() {
+    goal_.reset();
+    path_.clear();
+    publish_path(path_);
   }
 
   // From the point nearest the robot on.
@@ -351,8 +349,7 @@ class PlannerNode : public rclcpp::Node {
           distance_m(robot, point) > kBlockedCellIgnoreDistanceM) {
         return std::numeric_limits<double>::infinity();
       }
-      cost += std::hypot(point.x_m - from.x_m, point.y_m - from.y_m) *
-              grid_->cost_per_m(cell);
+      cost += distance_m(point, from) * grid_->cost_per_m(cell);
       from = point;
     }
     return cost;
@@ -411,24 +408,17 @@ class PlannerNode : public rclcpp::Node {
     try {
       const auto robot = tf_buffer_.lookupTransform(map_frame_, base_frame_,
                                                     tf2::TimePointZero);
-      return Pose2d{robot.transform.translation.x,
-                    robot.transform.translation.y,
-                    yaw_rad_from(robot.transform.rotation)};
+      return pose_from(robot.transform);
     } catch (const tf2::TransformException& e) {
       RCLCPP_WARN(get_logger(), "No robot pose on the map: %s", e.what());
       return std::nullopt;
     }
   }
 
-  static double distance_m(const Pose2d& a, const Point2d& b) {
-    return std::hypot(a.x_m - b.x_m, a.y_m - b.y_m);
-  }
-
   static double arriving_yaw_rad(const std::vector<Point2d>& path) {
     const Point2d& end = path.back();
     size_t from = path.size() - 1;
-    while (from > 0 && std::hypot(end.x_m - path[from].x_m,
-                                  end.y_m - path[from].y_m) < kLastStretchM) {
+    while (from > 0 && distance_m(end, path[from]) < kLastStretchM) {
       --from;
     }
     return std::atan2(end.y_m - path[from].y_m, end.x_m - path[from].x_m);
@@ -437,8 +427,7 @@ class PlannerNode : public rclcpp::Node {
   static double length_m(const std::vector<Point2d>& path) {
     double length = 0.0;
     for (size_t i = 1; i < path.size(); ++i) {
-      length += std::hypot(path[i].x_m - path[i - 1].x_m,
-                           path[i].y_m - path[i - 1].y_m);
+      length += distance_m(path[i], path[i - 1]);
     }
     return length;
   }
@@ -451,14 +440,11 @@ class PlannerNode : public rclcpp::Node {
     for (const Point2d& point : points) {
       geometry_msgs::msg::PoseStamped pose;
       pose.header = path.header;
-      pose.pose.position.x = point.x_m;
-      pose.pose.position.y = point.y_m;
-      pose.pose.orientation.w = 1.0;
+      pose.pose.position = point_msg(point);
       path.poses.push_back(pose);
     }
     if (!path.poses.empty()) {
-      path.poses.back().pose.orientation.z = std::sin(goal_->yaw_rad / 2.0);
-      path.poses.back().pose.orientation.w = std::cos(goal_->yaw_rad / 2.0);
+      path.poses.back().pose.orientation = quaternion_from_yaw(goal_->yaw_rad);
     }
     path_publisher_->publish(path);
   }
@@ -510,19 +496,10 @@ class PlannerNode : public rclcpp::Node {
                           0.5f, 0.0f);
       arrow.scale.x = 0.3;
       arrow.scale.y = arrow.scale.z = 0.06;
-      arrow.pose.position = point_msg({goal_->x_m, goal_->y_m});
-      arrow.pose.orientation.z = std::sin(goal_->yaw_rad / 2.0);
-      arrow.pose.orientation.w = std::cos(goal_->yaw_rad / 2.0);
+      arrow.pose = pose_msg(*goal_);
       markers.markers.push_back(arrow);
     }
     frontier_publisher_->publish(markers);
-  }
-
-  static geometry_msgs::msg::Point point_msg(const Point2d& point) {
-    geometry_msgs::msg::Point p;
-    p.x = point.x_m;
-    p.y = point.y_m;
-    return p;
   }
 
   double robot_radius_m_;
@@ -562,7 +539,14 @@ class PlannerNode : public rclcpp::Node {
 
 int main(int argc, char** argv) {
   rclcpp::init(argc, argv);
-  rclcpp::spin(std::make_shared<robot_nav::PlannerNode>());
+  try {
+    rclcpp::spin(std::make_shared<robot_nav::PlannerNode>());
+  } catch (const std::exception& error) {
+    // E.g. started without config/robot.yaml.
+    RCLCPP_FATAL(rclcpp::get_logger("planner"), "%s", error.what());
+    rclcpp::shutdown();
+    return 1;
+  }
   rclcpp::shutdown();
   return 0;
 }

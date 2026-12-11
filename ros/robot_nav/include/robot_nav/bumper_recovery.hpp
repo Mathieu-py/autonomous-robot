@@ -77,9 +77,7 @@ class BumperRecovery {
   enum class Phase { kIdle, kBackingUp, kWaitingForClear, kGivenUp };
 
   bool has_backed_up(const Pose2d& robot_by_odometry) const {
-    return std::hypot(robot_by_odometry.x_m - backing_from_.x_m,
-                      robot_by_odometry.y_m - backing_from_.y_m) >=
-           kBackUpDistanceM;
+    return distance_m(robot_by_odometry, backing_from_) >= kBackUpDistanceM;
   }
 
   double hit_arc_radius_m_;

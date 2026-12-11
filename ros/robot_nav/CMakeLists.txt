@@ -7,7 +7,7 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 set(CMAKE_CXX_STANDARD 20)
-add_compile_options(-Wall -Wextra -Wpedantic)
+add_compile_options(-Wall -Wextra -Wpedantic -Wshadow)
 include_directories(include)
 
 find_package(ament_cmake REQUIRED)
@@ -53,6 +53,8 @@ install(TARGETS planner_node follower_node safety_stop_node
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
   ament_add_gtest(geometry_test test/geometry_test.cpp)
+  ament_add_gtest(ros_conversions_test test/ros_conversions_test.cpp)
+  target_link_libraries(ros_conversions_test ${geometry_msgs_TARGETS})
   ament_add_gtest(cost_grid_test test/cost_grid_test.cpp)
   ament_add_gtest(a_star_test test/a_star_test.cpp)
   ament_add_gtest(frontiers_test test/frontiers_test.cpp)

@@ -10,6 +10,12 @@ struct Velocity {
   bool operator==(const Velocity&) const = default;
 };
 
+// Driving on at speed_mps for lag_s, then braking at braking_mps2.
+constexpr double stopping_distance_m(double speed_mps, double lag_s,
+                                     double braking_mps2) {
+  return speed_mps * lag_s + speed_mps * speed_mps / (2.0 * braking_mps2);
+}
+
 class VelocityRamp {
  public:
   // Inside robot.yaml's wheel limit: 0.5 + 4.0 x 0.085 = 0.84 <= 1.05 m/s^2.

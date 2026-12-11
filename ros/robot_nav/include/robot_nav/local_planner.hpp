@@ -58,8 +58,7 @@ class DistanceField {
     for (const Pose2d& pose : poses) {
       const int c = cell({pose.x_m, pose.y_m});
       const double factor = c < 0 ? 1.0 : nearness_factor(c);
-      extra_m +=
-          std::hypot(pose.x_m - from.x_m, pose.y_m - from.y_m) * (factor - 1.0);
+      extra_m += distance_m(pose, from) * (factor - 1.0);
       from = pose;
     }
     return extra_m;
@@ -71,11 +70,11 @@ class DistanceField {
     std::optional<double> way;
     for (int i = 0; i < kWayRingSamples; ++i) {
       const double angle_rad = 2.0 * std::numbers::pi * i / kWayRingSamples;
-      const double distance_m =
+      const double to_target_m =
           at({p.x_m + kWayRingRadiusM * std::cos(angle_rad),
               p.y_m + kWayRingRadiusM * std::sin(angle_rad)});
-      if (distance_m < lowest_m) {
-        lowest_m = distance_m;
+      if (to_target_m < lowest_m) {
+        lowest_m = to_target_m;
         way = angle_rad;
       }
     }
@@ -149,9 +148,9 @@ class DistanceField {
     distances_m_[target_cell] = 0.0;
     open.push({0.0, target_cell});
     while (!open.empty()) {
-      const auto [distance_m, c] = open.top();
+      const auto [reached_m, c] = open.top();
       open.pop();
-      if (distance_m > distances_m_[c]) {
+      if (reached_m > distances_m_[c]) {
         continue;
       }
       const int col = c % kWidthCells;
@@ -168,8 +167,8 @@ class DistanceField {
           const double step_m =
               (dr != 0 && dc != 0 ? std::numbers::sqrt2 : 1.0) * kCellSizeM *
               nearness_factor(next);
-          if (!is_blocked(next) && distance_m + step_m < distances_m_[next]) {
-            distances_m_[next] = distance_m + step_m;
+          if (!is_blocked(next) && reached_m + step_m < distances_m_[next]) {
+            distances_m_[next] = reached_m + step_m;
             open.push({distances_m_[next], next});
           }
         }
@@ -207,11 +206,11 @@ class LocalPlanner {
 
   // preferred: pure pursuit's command, while the path ahead is clear. Returns
   // zero only if no candidate is clear, turning on the spot included.
-  Velocity choose(
-      const Velocity& current, const std::optional<Velocity>& preferred,
-      const std::vector<Point2d>& path_ahead, const Point2d& target,
-      const std::vector<Point2d>& obstacles, double max_speed_mps,
-      double goal_distance_m = std::numeric_limits<double>::infinity()) const {
+  Velocity choose(const Velocity& current,
+                  const std::optional<Velocity>& preferred,
+                  const std::vector<Point2d>& path_ahead, const Point2d& target,
+                  const std::vector<Point2d>& obstacles, double max_speed_mps,
+                  double goal_distance_m) const {
     const std::vector<Point2d> near =
         within_reach(obstacles, current, max_speed_mps);
     const double check_m = std::min(goal_distance_m, kPreferredCheckDistanceM);
@@ -254,28 +253,22 @@ class LocalPlanner {
     return best;
   }
 
-  // The robot's least clearance at any of points.
-  double clearance_m(const std::vector<Point2d>& points,
+  // The robot's least clearance at any of positions.
+  template <Position P>
+  double clearance_m(const std::vector<P>& positions,
                      const std::vector<Point2d>& obstacles) const {
     double least_m = std::numeric_limits<double>::infinity();
-    for (const Point2d& p : points) {
-      least_m =
-          std::min(least_m, edge_distance_m({p.x_m, p.y_m, 0.0}, obstacles));
+    for (const P& position : positions) {
+      least_m = std::min(least_m, edge_distance_m(position, obstacles));
     }
     return least_m;
   }
 
-  // The robot's least clearance while driving command.
-  double clearance_m(const Velocity& current, const Velocity& command,
-                     const std::vector<Point2d>& obstacles) const {
-    return clearance_m(trajectory(current, command), obstacles);
-  }
-
  private:
   // Poses after each step, from the origin facing +x, up to max_travel_m.
-  static std::vector<Pose2d> trajectory(
-      const Velocity& current, const Velocity& command,
-      double max_travel_m = std::numeric_limits<double>::infinity()) {
+  static std::vector<Pose2d> trajectory(const Velocity& current,
+                                        const Velocity& command,
+                                        double max_travel_m) {
     VelocityRamp ramp(current);
     Pose2d pose{0.0, 0.0, 0.0};
     std::vector<Pose2d> poses;
@@ -308,7 +301,7 @@ class LocalPlanner {
   bool keeps(const std::vector<Pose2d>& poses,
              const std::vector<Point2d>& obstacles,
              double clearance_m_to_keep) const {
-    const double start_m = edge_distance_m({0.0, 0.0, 0.0}, obstacles);
+    const double start_m = edge_distance_m(Point2d{0.0, 0.0}, obstacles);
     if (start_m >= clearance_m_to_keep) {
       return clearance_m(poses, obstacles) >= clearance_m_to_keep;
     }
@@ -316,21 +309,11 @@ class LocalPlanner {
            edge_distance_m(poses.back(), obstacles) >= start_m - 1e-9;
   }
 
-  double clearance_m(const std::vector<Pose2d>& poses,
-                     const std::vector<Point2d>& obstacles) const {
-    double nearest_m = std::numeric_limits<double>::infinity();
-    for (const Pose2d& pose : poses) {
-      nearest_m = std::min(nearest_m, edge_distance_m(pose, obstacles));
-    }
-    return nearest_m;
-  }
-
-  double edge_distance_m(const Pose2d& pose,
+  double edge_distance_m(const Position auto& position,
                          const std::vector<Point2d>& obstacles) const {
     double nearest_m = std::numeric_limits<double>::infinity();
-    for (const Point2d& p : obstacles) {
-      nearest_m =
-          std::min(nearest_m, std::hypot(p.x_m - pose.x_m, p.y_m - pose.y_m));
+    for (const Point2d& obstacle : obstacles) {
+      nearest_m = std::min(nearest_m, distance_m(position, obstacle));
     }
     return nearest_m - robot_radius_m_;
   }
@@ -354,8 +337,7 @@ class LocalPlanner {
     const std::optional<double> way = field.way_rad({end.x_m, end.y_m});
     const double bearing_rad =
         way ? *way : std::atan2(target.y_m - end.y_m, target.x_m - end.x_m);
-    return 1.0 - std::abs(std::remainder(bearing_rad - end.yaw_rad,
-                                         2.0 * std::numbers::pi)) /
+    return 1.0 - std::abs(wrapped_angle_rad(bearing_rad - end.yaw_rad)) /
                      std::numbers::pi;
   }
 

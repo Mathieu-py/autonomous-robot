@@ -9,8 +9,6 @@ inline constexpr uint16_t kPwmWrap = 7499;
 struct PwmLevels {
   uint16_t a;
   uint16_t b;
-
-  friend bool operator==(const PwmLevels&, const PwmLevels&) = default;
 };
 
 // Clamped to ±max_power; zero or NaN brakes.

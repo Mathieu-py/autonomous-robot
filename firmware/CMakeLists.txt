@@ -19,7 +19,6 @@ pico_sdk_init()
 set(FIRMWARE_SOURCES
   src/main.cpp
   src/pi_protocol.cpp
-  src/bench/mode.cpp
   src/bench/motor_tests.cpp
   src/bench/phase_sequence.cpp
   src/devices/encoder.cpp
@@ -35,7 +34,7 @@ set(FIRMWARE_SOURCES
 )
 add_executable(robot_firmware ${FIRMWARE_SOURCES})
 # Warnings on our sources only: the SDK compiles its own into this target too.
-set_source_files_properties(${FIRMWARE_SOURCES} PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror")
+set_source_files_properties(${FIRMWARE_SOURCES} PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Wpedantic;-Wshadow;-Werror")
 target_include_directories(robot_firmware PRIVATE src)
 
 # Encoder counting program from Raspberry Pi's pico-examples (BSD-3-Clause).

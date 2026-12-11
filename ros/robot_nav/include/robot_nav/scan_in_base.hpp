@@ -1,6 +1,5 @@
 #pragma once
 
-#include <cmath>
 #include <limits>
 #include <optional>
 #include <string>
@@ -8,19 +7,14 @@
 #include <vector>
 
 #include "builtin_interfaces/msg/time.hpp"
-#include "geometry_msgs/msg/quaternion.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "robot_nav/geometry.hpp"
+#include "robot_nav/ros_conversions.hpp"
 #include "sensor_msgs/msg/laser_scan.hpp"
 #include "tf2_ros/buffer.h"
 
 // The latest /scan's echoes in base_link.
 namespace robot_nav {
-
-// Assumes a turn about the vertical only.
-inline double yaw_rad_from(const geometry_msgs::msg::Quaternion& q) {
-  return 2.0 * std::atan2(q.z, q.w);
-}
 
 class ScanInBase {
  public:
@@ -70,9 +64,7 @@ class ScanInBase {
       try {
         const auto laser = tf_buffer_.lookupTransform(base_frame_, laser_frame,
                                                       tf2::TimePointZero);
-        laser_pose_ =
-            Pose2d{laser.transform.translation.x, laser.transform.translation.y,
-                   yaw_rad_from(laser.transform.rotation)};
+        laser_pose_ = pose_from(laser.transform);
       } catch (const tf2::TransformException& e) {
         RCLCPP_WARN_THROTTLE(node_.get_logger(), *node_.get_clock(), 2000,
                              "No LiDAR pose on the robot: %s", e.what());

@@ -3,7 +3,12 @@
 #include <cstdint>
 
 #include "drive/speed_controller.h"
-#include "drive/wheel_state.h"
+
+struct WheelState {
+  int32_t count;
+  float speed_rps;
+  float power;  // the last one set
+};
 
 // One wheel's speed loop: measured speed, setpoint ramp and controller.
 class Wheel {

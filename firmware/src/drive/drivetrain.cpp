@@ -1,18 +1,17 @@
 #include "drive/drivetrain.h"
 
 #include <algorithm>
-#include <cmath>
+
+#include "drive/speed_limit.h"
 
 namespace {
 
 // About 0.1 m/s.
 constexpr float kBackingAwayMaxRps = 0.5f;
 
-// Both wheels scaled together, so a curve keeps its shape.
 Target slowed_for_backing_away(const Target& target) {
-  const float fastest =
-      std::max(std::fabs(target.first), std::fabs(target.second));
-  const float scale = std::min(1.0f, kBackingAwayMaxRps / fastest);
+  const float scale =
+      limit_scale(target.first, target.second, kBackingAwayMaxRps);
   return {.is_open_loop_power = false,
           .first = target.first * scale,
           .second = target.second * scale};

@@ -50,6 +50,8 @@ jobs:
         run: |
           source /opt/ros/jazzy/setup.bash
           # Up to, so robot_description (pico_bridge's run dependency) is installed.
-          colcon build --packages-up-to pico_bridge wheel_odometry robot_ekf robot_nav
+          # Warnings fail here only, so a newer compiler can't break a build on the Pi.
+          colcon build --packages-up-to pico_bridge wheel_odometry robot_ekf robot_nav \
+            --cmake-args -DCMAKE_CXX_FLAGS=-Werror
           colcon test --packages-select pico_bridge wheel_odometry robot_ekf robot_nav
           colcon test-result --verbose

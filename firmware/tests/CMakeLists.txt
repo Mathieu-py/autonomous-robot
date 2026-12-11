@@ -5,7 +5,7 @@ cmake_minimum_required(VERSION 3.13)
 project(firmware_tests CXX)
 
 set(CMAKE_CXX_STANDARD 20)
-add_compile_options(-Wall -Wextra -Werror)
+add_compile_options(-Wall -Wextra -Wpedantic -Wshadow -Werror)
 # Trap undefined behaviour, memory errors and out-of-range indexing.
 add_compile_options(-fsanitize=address,undefined,float-cast-overflow,float-divide-by-zero
   -fno-sanitize-recover=all -D_GLIBCXX_ASSERTIONS)

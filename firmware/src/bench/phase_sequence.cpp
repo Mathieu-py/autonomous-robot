@@ -13,10 +13,11 @@ float PhaseSequence::value(int64_t elapsed_ms) const {
     return 0.0f;
   }
   const Position position = locate(elapsed_ms);
-  const Phase& phase = phases_[position.phase];
+  const Phase& current = phases_[position.phase];
   const float fraction = static_cast<float>(position.ms_into_phase) /
-                         static_cast<float>(phase.duration_ms);
-  return phase.start_value + (phase.end_value - phase.start_value) * fraction;
+                         static_cast<float>(current.duration_ms);
+  return current.start_value +
+         (current.end_value - current.start_value) * fraction;
 }
 
 PhaseSequence::Position PhaseSequence::locate(int64_t elapsed_ms) const {

@@ -5,7 +5,11 @@
 #include <limits>
 #include <ostream>
 
-// Shows the levels when a check fails.
+// For EXPECT_EQ, which shows the levels when a check fails.
+inline bool operator==(const PwmLevels& x, const PwmLevels& y) {
+  return x.a == y.a && x.b == y.b;
+}
+
 inline void PrintTo(const PwmLevels& levels, std::ostream* os) {
   *os << "{a " << levels.a << ", b " << levels.b << "}";
 }

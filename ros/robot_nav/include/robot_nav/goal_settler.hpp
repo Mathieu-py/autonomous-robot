@@ -19,9 +19,8 @@ class GoalSettler {
   static constexpr double kMaxCreepM = PathFollower::kGoalToleranceM;
   static constexpr double kCreepSpeedMps = PathFollower::kMinApproachSpeedMps;
   // How far the drive's lag and the ramp carry it after it stops creeping.
-  static constexpr double kStoppingDistanceM =
-      kCreepSpeedMps * PathFollower::kDriveLagS +
-      kCreepSpeedMps * kCreepSpeedMps / (2.0 * VelocityRamp::kMaxAccelMps2);
+  static constexpr double kStoppingDistanceM = stopping_distance_m(
+      kCreepSpeedMps, PathFollower::kDriveLagS, VelocityRamp::kMaxAccelMps2);
   // Twice as long as it should take, in case the wheels don't turn.
   static constexpr double kMaxCreepTimeS = 2.0 * kMaxCreepM / kCreepSpeedMps;
 

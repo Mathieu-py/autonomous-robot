@@ -113,11 +113,9 @@ class Explorer {
     if (counts_as_tried_here(candidates, robot)) {
       return std::nullopt;  // the next map looks further along them
     }
-    const Point2d next =
-        *(*std::ranges::min_element(
-              candidates, {},
-              [](const Frontier* frontier) { return frontier->cost; }))
-             ->goal;
+    const Frontier* cheapest =
+        *std::ranges::min_element(candidates, {}, &Frontier::cost);
+    const Point2d next = *cheapest->goal;
     return set_goal({next.x_m, next.y_m,
                      std::atan2(next.y_m - robot.y_m, next.x_m - robot.x_m)});
   }
@@ -150,13 +148,7 @@ class Explorer {
   }
 
   bool is_tried(const Point2d& goal) const {
-    for (const Point2d& tried : tried_) {
-      if (std::hypot(tried.x_m - goal.x_m, tried.y_m - goal.y_m) <
-          kTriedDistanceM) {
-        return true;
-      }
-    }
-    return false;
+    return is_near_any(goal, tried_, kTriedDistanceM);
   }
 
   // Ignores frontiers the robot can't reach.
@@ -183,14 +175,6 @@ class Explorer {
   Pose2d set_goal(const Pose2d& goal) {
     goal_ = goal;
     return goal;
-  }
-
-  static double distance_m(const Pose2d& a, const Point2d& b) {
-    return std::hypot(a.x_m - b.x_m, a.y_m - b.y_m);
-  }
-
-  static double distance_m(const Pose2d& a, const Pose2d& b) {
-    return std::hypot(a.x_m - b.x_m, a.y_m - b.y_m);
   }
 
   double max_distance_m_;

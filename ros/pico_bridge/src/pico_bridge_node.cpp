@@ -100,6 +100,13 @@ class PicoBridgeNode : public rclcpp::Node {
     }
   }
 
+  std::string command_for_pico() const {
+    const Velocity velocity = latest_cmd_vel_.current(SteadyClock::now());
+    const MotorPair motors =
+        motor_mapping_.to_motors(wheel_rps_from(velocity, geometry_));
+    return format_command(motors.first, motors.second);
+  }
+
   void read_lines() {
     serial_.read_available(received_);
     while (const auto line = take_line(received_)) {
@@ -123,6 +130,70 @@ class PicoBridgeNode : public rclcpp::Node {
       }
     }
     warn_once_if_imu_silent();
+  }
+
+  void handle_status(const PicoStatus& status) {
+    warn_once_if_firmware_unannounced();
+    const rclcpp::Time stamp = now();
+    publish_joint_states(status, stamp);
+    publish_battery(status.battery_volts, stamp);
+    handle_stop_reason(status.stop_reason);
+  }
+
+  // Older firmware doesn't announce itself.
+  void warn_once_if_firmware_unannounced() {
+    if (has_firmware_line_ || ++status_lines_ != kStatusLinesBeforeWarning) {
+      return;
+    }
+    RCLCPP_WARN(get_logger(),
+                "The Pico didn't say its firmware version: reflash it");
+  }
+
+  void publish_joint_states(const PicoStatus& status,
+                            const rclcpp::Time& stamp) {
+    const WheelPair counts =
+        motor_mapping_.to_wheels({static_cast<double>(status.first_count),
+                                  static_cast<double>(status.second_count)});
+    const WheelPair rps =
+        motor_mapping_.to_wheels({status.first_rps, status.second_rps});
+
+    sensor_msgs::msg::JointState joints;
+    joints.header.stamp = stamp;
+    joints.name = {"left_wheel_joint", "right_wheel_joint"};
+    joints.position = {counts.left / ticks_per_rev_ * kRadiansPerRev,
+                       counts.right / ticks_per_rev_ * kRadiansPerRev};
+    joints.velocity = {rps.left * kRadiansPerRev, rps.right * kRadiansPerRev};
+    joint_state_publisher_->publish(joints);
+  }
+
+  void publish_battery(double volts, const rclcpp::Time& stamp) {
+    sensor_msgs::msg::BatteryState battery;
+    battery.header.stamp = stamp;
+    battery.voltage = static_cast<float>(volts);
+    constexpr float kUnmeasured = std::numeric_limits<float>::quiet_NaN();
+    battery.temperature = battery.current = battery.charge = kUnmeasured;
+    battery.capacity = battery.design_capacity = kUnmeasured;
+    battery.percentage = kUnmeasured;
+    battery.power_supply_technology =
+        sensor_msgs::msg::BatteryState::POWER_SUPPLY_TECHNOLOGY_LIPO;
+    battery.present = true;
+    battery_publisher_->publish(battery);
+  }
+
+  void handle_stop_reason(const std::string& stop_reason) {
+    if (stop_reason == last_stop_reason_) {
+      return;
+    }
+    if (stop_reason != kNoStopReason) {
+      RCLCPP_WARN(get_logger(), "Pico stopped the motors: %s",
+                  stop_reason.c_str());
+    } else if (last_stop_reason_) {
+      RCLCPP_INFO(get_logger(), "Pico stop cleared");
+    }
+    last_stop_reason_ = stop_reason;
+    std_msgs::msg::String message;
+    message.data = stop_reason;
+    stop_reason_publisher_->publish(message);
   }
 
   void handle_imu(const ImuSample& sample) {
@@ -176,22 +247,22 @@ class PicoBridgeNode : public rclcpp::Node {
     imu_publisher_->publish(imu);
   }
 
-  // Older firmware doesn't announce itself.
-  void warn_once_if_firmware_unannounced() {
-    if (has_firmware_line_ || ++status_lines_ != kStatusLinesBeforeWarning) {
+  // On a mismatch, stops driving but still obeys SHUTDOWN, whose format is
+  // fixed.
+  void check_firmware(int protocol, const std::string& line) {
+    if (has_firmware_line_) {
       return;
     }
-    RCLCPP_WARN(get_logger(),
-                "The Pico didn't say its firmware version: reflash it");
-  }
-
-  void warn_once_if_imu_silent() {
-    if (is_imu_silent_ ||
-        SteadyClock::now() - last_imu_arrival_ <= kImuSilenceBeforeWarning) {
+    has_firmware_line_ = true;
+    if (protocol == kProtocolVersion) {
+      RCLCPP_INFO(get_logger(), "Pico %s", line.c_str());
       return;
     }
-    is_imu_silent_ = true;
-    RCLCPP_WARN(get_logger(), "No IMU data from the Pico for over a second");
+    is_firmware_mismatched_ = true;
+    RCLCPP_FATAL(get_logger(),
+                 "The Pico's firmware speaks protocol %d, this bridge %d: "
+                 "not driving. Reflash the Pico or update the bridge.",
+                 protocol, kProtocolVersion);
   }
 
   void power_off_once(const std::string& request) {
@@ -212,84 +283,13 @@ class PicoBridgeNode : public rclcpp::Node {
     }
   }
 
-  std::string command_for_pico() const {
-    const RobotSpeed speed = latest_cmd_vel_.current(SteadyClock::now());
-    const MotorPair motors = motor_mapping_.to_motors(
-        wheel_rps_from_twist(speed.linear_mps, speed.angular_radps, geometry_));
-    return format_command(motors.first, motors.second);
-  }
-
-  // On a mismatch, stops driving but still obeys SHUTDOWN, whose format is
-  // fixed.
-  void check_firmware(int protocol, const std::string& line) {
-    if (has_firmware_line_) {
+  void warn_once_if_imu_silent() {
+    if (is_imu_silent_ ||
+        SteadyClock::now() - last_imu_arrival_ <= kImuSilenceBeforeWarning) {
       return;
     }
-    has_firmware_line_ = true;
-    if (protocol == kProtocolVersion) {
-      RCLCPP_INFO(get_logger(), "Pico %s", line.c_str());
-      return;
-    }
-    is_firmware_mismatched_ = true;
-    RCLCPP_FATAL(get_logger(),
-                 "The Pico's firmware speaks protocol %d, this bridge %d: "
-                 "not driving. Reflash the Pico or update the bridge.",
-                 protocol, kProtocolVersion);
-  }
-
-  void handle_status(const PicoStatus& status) {
-    warn_once_if_firmware_unannounced();
-    const rclcpp::Time stamp = now();
-    publish_joint_states(status, stamp);
-    publish_battery(status.battery_volts, stamp);
-    handle_stop_reason(status.stop_reason);
-  }
-
-  void publish_joint_states(const PicoStatus& status,
-                            const rclcpp::Time& stamp) {
-    const WheelPair counts =
-        motor_mapping_.to_wheels({static_cast<double>(status.first_count),
-                                  static_cast<double>(status.second_count)});
-    const WheelPair rps =
-        motor_mapping_.to_wheels({status.first_rps, status.second_rps});
-
-    sensor_msgs::msg::JointState joints;
-    joints.header.stamp = stamp;
-    joints.name = {"left_wheel_joint", "right_wheel_joint"};
-    joints.position = {counts.left / ticks_per_rev_ * kRadiansPerRev,
-                       counts.right / ticks_per_rev_ * kRadiansPerRev};
-    joints.velocity = {rps.left * kRadiansPerRev, rps.right * kRadiansPerRev};
-    joint_state_publisher_->publish(joints);
-  }
-
-  void publish_battery(double volts, const rclcpp::Time& stamp) {
-    sensor_msgs::msg::BatteryState battery;
-    battery.header.stamp = stamp;
-    battery.voltage = static_cast<float>(volts);
-    constexpr float kUnmeasured = std::numeric_limits<float>::quiet_NaN();
-    battery.temperature = battery.current = battery.charge = kUnmeasured;
-    battery.capacity = battery.design_capacity = kUnmeasured;
-    battery.percentage = kUnmeasured;
-    battery.power_supply_technology =
-        sensor_msgs::msg::BatteryState::POWER_SUPPLY_TECHNOLOGY_LIPO;
-    battery.present = true;
-    battery_publisher_->publish(battery);
-  }
-
-  void handle_stop_reason(const std::string& stop_reason) {
-    if (stop_reason == last_stop_reason_) {
-      return;
-    }
-    if (stop_reason != kNoStopReason) {
-      RCLCPP_WARN(get_logger(), "Pico stopped the motors: %s",
-                  stop_reason.c_str());
-    } else if (last_stop_reason_) {
-      RCLCPP_INFO(get_logger(), "Pico stop cleared");
-    }
-    last_stop_reason_ = stop_reason;
-    std_msgs::msg::String message;
-    message.data = stop_reason;
-    stop_reason_publisher_->publish(message);
+    is_imu_silent_ = true;
+    RCLCPP_WARN(get_logger(), "No IMU data from the Pico for over a second");
   }
 
   std::string port_path_;

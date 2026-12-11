@@ -1,12 +1,26 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <span>
 
-#include "bench/mode.h"
 #include "bench/phase_sequence.h"
 #include "drive/drivetrain.h"
 #include "periodic_timer.h"
 #include "pico/time.h"
+
+// kDrive takes commands from the Pi; the others are bench tests.
+enum class Mode { kDrive, kSpeedTest, kSafetyTest, kSysIdTest };
+
+// What a bench test drives and logs; print_row's columns match csv_header.
+struct TestSpec {
+  const char* name = "";
+  std::span<const Phase> phases = {};
+  bool is_open_loop_power = false;
+  const char* csv_header = "";
+  void (*print_row)(int64_t t_ms, size_t phase,
+                    const PeriodReport& report) = nullptr;
+};
 
 // Counts down once a serial viewer connects, then drives the wheels through the
 // mode's phases and logs CSV.
@@ -29,7 +43,7 @@ class MotorTest {
   void print_stop_change(StopReason stop_reason);
   void print_idle_status(const PeriodReport& report) const;
 
-  Mode mode_;
+  TestSpec spec_;
   PhaseSequence sequence_;
   absolute_time_t start_time_ = at_the_end_of_time;  // set on connect
   bool is_stopped_by_input_ = false;

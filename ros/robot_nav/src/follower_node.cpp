@@ -2,7 +2,6 @@
 // off bumper hits. Reports each goal on goal_reached or goal_dropped. Silent
 // once stopped, so teleop can drive.
 
-#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <limits>
@@ -23,6 +22,7 @@
 #include "robot_nav/goal_settler.hpp"
 #include "robot_nav/local_planner.hpp"
 #include "robot_nav/path_follower.hpp"
+#include "robot_nav/ros_conversions.hpp"
 #include "robot_nav/scan_in_base.hpp"
 #include "robot_nav/velocity_ramp.hpp"
 #include "sensor_msgs/msg/laser_scan.hpp"
@@ -83,8 +83,7 @@ class FollowerNode : public rclcpp::Node {
     map_frame_ = path.header.frame_id;
     std::vector<Pose2d> poses;
     for (const auto& stamped : path.poses) {
-      poses.push_back({stamped.pose.position.x, stamped.pose.position.y,
-                       yaw_rad_from(stamped.pose.orientation)});
+      poses.push_back(pose_from(stamped.pose));
     }
     if (is_replan(poses)) {
       follow_replan(std::move(poses));
@@ -234,11 +233,8 @@ class FollowerNode : public rclcpp::Node {
                              double cruise_mps) {
     const double keep_clear_m = robot_radius_m_ + LocalPlanner::kMinClearanceM;
     const auto is_blocked = [&](const Pose2d& point) {
-      const Point2d p = point_relative_to(robot, {point.x_m, point.y_m});
-      return std::any_of(
-          obstacles.begin(), obstacles.end(), [&](const Point2d& o) {
-            return std::hypot(o.x_m - p.x_m, o.y_m - p.y_m) < keep_clear_m;
-          });
+      return is_near_any(point_relative_to(robot, {point.x_m, point.y_m}),
+                         obstacles, keep_clear_m);
     };
     const Pose2d& target = follower_.target_beyond(
         robot, PathFollower::kLookaheadM, kObstacleCheckDistanceM, is_blocked);
@@ -252,8 +248,7 @@ class FollowerNode : public rclcpp::Node {
         path_within(robot, PathFollower::kLookaheadM),
         point_relative_to(robot, {target.x_m, target.y_m}), obstacles,
         follower_.approach_speed_mps(robot, cruise_mps),
-        std::hypot(follower_.goal().x_m - robot.x_m,
-                   follower_.goal().y_m - robot.y_m));
+        distance_m(follower_.goal(), robot));
     if (command != preferred) {
       RCLCPP_INFO_THROTTLE(get_logger(), *get_clock(), 2000,
                            "Something in the way: going round it");
@@ -307,9 +302,7 @@ class FollowerNode : public rclcpp::Node {
     try {
       const auto robot = tf_buffer_.lookupTransform(odom_frame_, base_frame_,
                                                     tf2::TimePointZero);
-      return Pose2d{robot.transform.translation.x,
-                    robot.transform.translation.y,
-                    yaw_rad_from(robot.transform.rotation)};
+      return pose_from(robot.transform);
     } catch (const tf2::TransformException& e) {
       RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000,
                            "No odometry pose: %s", e.what());
@@ -332,14 +325,12 @@ class FollowerNode : public rclcpp::Node {
           scan_time > rclcpp::Time(now.header.stamp)
               ? now
               : tf_buffer_.lookupTransform(odom_frame_, base_frame_, scan_time);
-      const Pose2d then_pose{then.transform.translation.x,
-                             then.transform.translation.y,
-                             yaw_rad_from(then.transform.rotation)};
-      const Point2d now_in_then = point_relative_to(
-          then_pose,
-          {now.transform.translation.x, now.transform.translation.y});
+      const Pose2d then_pose = pose_from(then.transform);
+      const Pose2d now_pose = pose_from(now.transform);
+      const Point2d now_in_then =
+          point_relative_to(then_pose, {now_pose.x_m, now_pose.y_m});
       return Pose2d{now_in_then.x_m, now_in_then.y_m,
-                    yaw_rad_from(now.transform.rotation) - then_pose.yaw_rad};
+                    now_pose.yaw_rad - then_pose.yaw_rad};
     } catch (const tf2::TransformException& e) {
       RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000,
                            "Scan points left where they were seen: %s",
@@ -385,10 +376,7 @@ class FollowerNode : public rclcpp::Node {
     geometry_msgs::msg::PoseStamped goal;
     goal.header.frame_id = map_frame_;
     goal.header.stamp = now();
-    goal.pose.position.x = goal_->x_m;
-    goal.pose.position.y = goal_->y_m;
-    goal.pose.orientation.z = std::sin(goal_->yaw_rad / 2.0);
-    goal.pose.orientation.w = std::cos(goal_->yaw_rad / 2.0);
+    goal.pose = pose_msg(*goal_);
     publisher.publish(goal);
     goal_.reset();
   }
@@ -408,8 +396,7 @@ class FollowerNode : public rclcpp::Node {
                            "The robot's map pose is stale: waiting");
       return std::nullopt;
     }
-    return Pose2d{robot.transform.translation.x, robot.transform.translation.y,
-                  yaw_rad_from(robot.transform.rotation)};
+    return pose_from(robot.transform);
   }
 
   void publish(const Velocity& command) {
@@ -455,7 +442,14 @@ class FollowerNode : public rclcpp::Node {
 
 int main(int argc, char** argv) {
   rclcpp::init(argc, argv);
-  rclcpp::spin(std::make_shared<robot_nav::FollowerNode>());
+  try {
+    rclcpp::spin(std::make_shared<robot_nav::FollowerNode>());
+  } catch (const std::exception& error) {
+    // E.g. started without config/robot.yaml.
+    RCLCPP_FATAL(rclcpp::get_logger("follower"), "%s", error.what());
+    rclcpp::shutdown();
+    return 1;
+  }
   rclcpp::shutdown();
   return 0;
 }

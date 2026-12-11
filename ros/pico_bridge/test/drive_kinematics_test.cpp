@@ -8,7 +8,7 @@
 using pico_bridge::DriveGeometry;
 using pico_bridge::is_first_motor;
 using pico_bridge::MotorMapping;
-using pico_bridge::wheel_rps_from_twist;
+using pico_bridge::wheel_rps_from;
 
 namespace {
 
@@ -19,13 +19,13 @@ constexpr double kMetresPerRev = std::numbers::pi * 0.068;
 }  // namespace
 
 TEST(WheelRpsFromTwist, StraightAheadDrivesBothWheelsEqually) {
-  const auto wheels = wheel_rps_from_twist(0.2, 0.0, kGeometry);
+  const auto wheels = wheel_rps_from({0.2, 0.0}, kGeometry);
   EXPECT_NEAR(wheels.left, 0.2 / kMetresPerRev, 1e-9);
   EXPECT_NEAR(wheels.right, 0.2 / kMetresPerRev, 1e-9);
 }
 
 TEST(WheelRpsFromTwist, TurningLeftOnTheSpotSpinsWheelsOpposite) {
-  const auto wheels = wheel_rps_from_twist(0.0, 1.0, kGeometry);
+  const auto wheels = wheel_rps_from({0.0, 1.0}, kGeometry);
   EXPECT_NEAR(wheels.left, -0.1 / kMetresPerRev, 1e-9);
   EXPECT_NEAR(wheels.right, 0.1 / kMetresPerRev, 1e-9);
 }

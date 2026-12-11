@@ -14,25 +14,6 @@
 // Frontiers: clusters of mapped floor cells that meet unmapped space.
 namespace robot_nav {
 
-// Where an unrotated grid lies on the floor; the origin is its first cell's
-// corner.
-struct GridPlacement {
-  double origin_x_m;
-  double origin_y_m;
-  double resolution_m;
-
-  Cell cell_at(const Point2d& point) const {
-    return {
-        static_cast<int>(std::floor((point.x_m - origin_x_m) / resolution_m)),
-        static_cast<int>(std::floor((point.y_m - origin_y_m) / resolution_m))};
-  }
-
-  Point2d centre_of(Cell cell) const {
-    return {origin_x_m + (cell.col + 0.5) * resolution_m,
-            origin_y_m + (cell.row + 0.5) * resolution_m};
-  }
-};
-
 struct Frontier {
   std::vector<Point2d> points;  // its cells' centres
   // Where to see past it from; none if the robot can't get there or drive on
@@ -49,12 +30,6 @@ inline constexpr double kFrontierViewDistanceM = 0.5;
 // missed, and counts as free.
 inline constexpr int kSpeckMinFreeNeighbours = 5;
 
-// As nav_msgs/OccupancyGrid's data.
-inline bool is_unmapped(int8_t occupancy) { return occupancy < 0; }
-inline bool is_free(int8_t occupancy) {
-  return occupancy >= 0 && occupancy < CostGrid::kWallOccupancyPercent;
-}
-
 inline std::vector<int8_t> with_specks_filled(
     const std::vector<int8_t>& occupancy, int width, int height) {
   std::vector<int8_t> filled = occupancy;
@@ -64,14 +39,12 @@ inline std::vector<int8_t> with_specks_filled(
         continue;
       }
       int free_neighbours = 0;
-      for (int d_row = -1; d_row <= 1; ++d_row) {
-        for (int d_col = -1; d_col <= 1; ++d_col) {
-          const int r = row + d_row;
-          const int c = col + d_col;
-          if ((d_row != 0 || d_col != 0) && r >= 0 && r < height && c >= 0 &&
-              c < width && is_free(occupancy[r * width + c])) {
-            ++free_neighbours;
-          }
+      for (const Cell step : kNeighbourSteps) {
+        const int r = row + step.row;
+        const int c = col + step.col;
+        if (r >= 0 && r < height && c >= 0 && c < width &&
+            is_free(occupancy[r * width + c])) {
+          ++free_neighbours;
         }
       }
       if (free_neighbours >= kSpeckMinFreeNeighbours) {
@@ -157,16 +130,6 @@ inline bool can_drive(const CostGrid& grid, Cell from, Cell to) {
   return true;
 }
 
-inline bool is_near_any(const Point2d& point,
-                        const std::vector<Point2d>& places, double distance_m) {
-  for (const Point2d& place : places) {
-    if (std::hypot(point.x_m - place.x_m, point.y_m - place.y_m) < distance_m) {
-      return true;
-    }
-  }
-  return false;
-}
-
 }  // namespace detail
 
 // Each frontier's goal is the cheapest cell within kFrontierViewDistanceM that
@@ -175,8 +138,8 @@ inline bool is_near_any(const Point2d& point,
 inline std::vector<Frontier> find_frontiers(
     const std::vector<int8_t>& occupancy, const CostGrid& grid,
     const CostGrid& grid_if_floor, const std::vector<double>& costs,
-    const GridPlacement& placement, const std::vector<Point2d>& avoid = {},
-    double avoid_m = 0.0) {
+    const GridPlacement& placement, const std::vector<Point2d>& avoid,
+    double avoid_m) {
   std::vector<Frontier> frontiers;
   std::vector<bool> is_clustered(occupancy.size(), false);
   const int reach = static_cast<int>(
@@ -205,7 +168,7 @@ inline std::vector<Frontier> find_frontiers(
           }
           if (grid.is_passable(near) &&
               costs[grid.index(near)] < frontier.cost &&
-              !detail::is_near_any(placement.centre_of(near), avoid, avoid_m) &&
+              !is_near_any(placement.centre_of(near), avoid, avoid_m) &&
               detail::can_drive(grid_if_floor, near, cell)) {
             frontier.cost = costs[grid.index(near)];
             goal = near;

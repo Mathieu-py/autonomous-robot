@@ -49,11 +49,6 @@ class EkfNode : public rclcpp::Node {
   }
 
  private:
-  // Covariance indexes in a 6x6 ordered x, y, z, roll, pitch, yaw.
-  static constexpr size_t kXX = 0, kXY = 1, kXYaw = 5, kYX = 6, kYY = 7,
-                          kYYaw = 11, kZZ = 14, kRollRoll = 21,
-                          kPitchPitch = 28, kYawX = 30, kYawY = 31,
-                          kYawYaw = 35;
   // As wheel_odometry: z, roll and pitch aren't estimated.
   static constexpr double kUnobservedVariance = 1e6;
   // Readings wait for both sensors; this long if one goes quiet.
@@ -169,7 +164,14 @@ class EkfNode : public rclcpp::Node {
 
 int main(int argc, char** argv) {
   rclcpp::init(argc, argv);
-  rclcpp::spin(std::make_shared<robot_ekf::EkfNode>());
+  try {
+    rclcpp::spin(std::make_shared<robot_ekf::EkfNode>());
+  } catch (const std::exception& error) {
+    // E.g. a parameter of the wrong type.
+    RCLCPP_FATAL(rclcpp::get_logger("robot_ekf"), "%s", error.what());
+    rclcpp::shutdown();
+    return 1;
+  }
   rclcpp::shutdown();
   return 0;
 }

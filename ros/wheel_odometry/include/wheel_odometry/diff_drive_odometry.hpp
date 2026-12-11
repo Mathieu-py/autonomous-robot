@@ -14,20 +14,20 @@ struct DriveGeometry {
   double wheel_radius_m() const { return wheel_diameter_m / 2.0; }
 };
 
-struct Pose2D {
+struct Pose2d {
   double x_m = 0.0;
   double y_m = 0.0;
   double yaw_rad = 0.0;  // counterclockwise positive, in (-pi, pi]
 };
 
-struct Velocity2D {
-  double linear_mps;
-  double angular_radps;  // counterclockwise positive
+struct Velocity {
+  double speed_mps;
+  double turn_radps;  // counterclockwise positive
 };
 
 // Forward positive on both wheels.
-inline Velocity2D velocity_from_wheels(double left_radps, double right_radps,
-                                       const DriveGeometry& geometry) {
+inline Velocity velocity_from_wheels(double left_radps, double right_radps,
+                                     const DriveGeometry& geometry) {
   const double left_mps = left_radps * geometry.wheel_radius_m();
   const double right_mps = right_radps * geometry.wheel_radius_m();
   return {(left_mps + right_mps) / 2.0,
@@ -53,7 +53,7 @@ class DiffDriveOdometry {
   // The next update only sets the starting angles; the pose is kept.
   void forget_wheel_angles() { last_angles_.reset(); }
 
-  const Pose2D& pose() const { return pose_; }
+  const Pose2d& pose() const { return pose_; }
 
  private:
   struct WheelAngles {
@@ -78,7 +78,7 @@ class DiffDriveOdometry {
   }
 
   DriveGeometry geometry_;
-  Pose2D pose_;
+  Pose2d pose_;
   std::optional<WheelAngles> last_angles_;
 };
 

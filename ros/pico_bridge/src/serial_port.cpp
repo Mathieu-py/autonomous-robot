@@ -10,6 +10,23 @@
 #include <stdexcept>
 
 namespace pico_bridge {
+namespace {
+
+[[noreturn]] void close_and_throw(int fd, const std::string& problem) {
+  close(fd);
+  throw std::runtime_error(problem);
+}
+
+bool is_would_block(int error) {
+  return error == EAGAIN || error == EWOULDBLOCK;
+}
+
+[[noreturn]] void throw_lost_link(const char* reason) {
+  throw std::runtime_error(
+      std::string("lost the Pico (unplugged or reset?): ") + reason);
+}
+
+}  // namespace
 
 SerialPort::SerialPort(const std::string& path)
     : fd_(open(path.c_str(), O_RDWR | O_NOCTTY | O_NONBLOCK)) {
@@ -21,22 +38,19 @@ SerialPort::SerialPort(const std::string& path)
   }
   termios settings{};
   if (tcgetattr(fd_, &settings) != 0) {
-    close(fd_);
-    throw std::runtime_error("can't read settings of " + path);
+    close_and_throw(fd_, "can't read settings of " + path);
   }
   cfmakeraw(&settings);
   cfsetspeed(&settings, B115200);  // ignored by USB serial, but must be set
   settings.c_cflag |= CLOCAL | CREAD | HUPCL;
   if (tcsetattr(fd_, TCSANOW, &settings) != 0) {
-    close(fd_);
-    throw std::runtime_error("can't set up " + path);
+    close_and_throw(fd_, "can't set up " + path);
   }
   tcflush(fd_, TCIOFLUSH);
 
   // Exclusive, so a second bridge can't split the data.
   if (ioctl(fd_, TIOCEXCL) != 0) {
-    close(fd_);
-    throw std::runtime_error("can't get exclusive use of " + path);
+    close_and_throw(fd_, "can't get exclusive use of " + path);
   }
 
   // The Pico only sends output once it sees DTR raised.
@@ -46,24 +60,10 @@ SerialPort::SerialPort(const std::string& path)
 
 SerialPort::~SerialPort() { close(fd_); }
 
-namespace {
-
-bool is_would_block(int error) {
-  return error == EAGAIN || error == EWOULDBLOCK;
-}
-
-[[noreturn]] void throw_lost_link(int error) {
-  throw std::runtime_error(
-      std::string("lost the Pico (unplugged or reset?): ") +
-      std::strerror(error));
-}
-
-}  // namespace
-
 void SerialPort::write_text(const std::string& text) {
   // A full buffer (Pico not reading) isn't a lost link.
   if (write(fd_, text.data(), text.size()) < 0 && !is_would_block(errno)) {
-    throw_lost_link(errno);
+    throw_lost_link(std::strerror(errno));
   }
 }
 
@@ -74,11 +74,11 @@ void SerialPort::read_available(std::string& buffer) {
     if (count > 0) {
       buffer.append(chunk, static_cast<size_t>(count));
     } else if (count == 0) {
-      throw std::runtime_error("lost the Pico (unplugged or reset?): hang-up");
+      throw_lost_link("hang-up");
     } else if (is_would_block(errno)) {
       return;
     } else {
-      throw_lost_link(errno);
+      throw_lost_link(std::strerror(errno));
     }
   }
 }

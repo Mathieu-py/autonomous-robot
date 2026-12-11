@@ -7,6 +7,8 @@
 #include <limits>
 #include <vector>
 
+#include "robot_nav/geometry.hpp"
+
 // Each map cell's cost per metre. Cells within the robot's radius of a wall or
 // unmapped cell are impassable; those within the inflation radius cost more.
 namespace robot_nav {
@@ -22,15 +24,40 @@ inline constexpr std::array<Cell, 4> kStraightNeighbourSteps{
 inline constexpr std::array<Cell, 8> kNeighbourSteps{
     {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}}};
 
+// Where an unrotated grid lies on the floor; the origin is its first cell's
+// corner.
+struct GridPlacement {
+  double origin_x_m;
+  double origin_y_m;
+  double resolution_m;
+
+  Cell cell_at(const Point2d& point) const {
+    return {
+        static_cast<int>(std::floor((point.x_m - origin_x_m) / resolution_m)),
+        static_cast<int>(std::floor((point.y_m - origin_y_m) / resolution_m))};
+  }
+
+  Point2d centre_of(Cell cell) const {
+    return {origin_x_m + (cell.col + 0.5) * resolution_m,
+            origin_y_m + (cell.row + 0.5) * resolution_m};
+  }
+};
+
+// Occupancy as nav_msgs/OccupancyGrid's data: -1 for unmapped, else percent
+// occupied. Walls from this percent, as map_server's occupied_thresh.
+inline constexpr int kWallOccupancyPercent = 65;
+
+inline bool is_unmapped(int8_t occupancy) { return occupancy < 0; }
+inline bool is_free(int8_t occupancy) {
+  return occupancy >= 0 && occupancy < kWallOccupancyPercent;
+}
+
 class CostGrid {
  public:
   // The extra cost at the robot's radius from a wall; open space costs 1.
   static constexpr double kMaxWallPenalty = 4.0;
-  // As map_server's occupied_thresh.
-  static constexpr int kWallOccupancyPercent = 65;
 
-  // occupancy as nav_msgs/OccupancyGrid's data: rows from the bottom, -1 for
-  // unmapped, else percent occupied.
+  // occupancy's rows from the bottom.
   CostGrid(const std::vector<int8_t>& occupancy, int width, int height,
            double resolution_m, double robot_radius_m,
            double inflation_radius_m)
@@ -42,7 +69,7 @@ class CostGrid {
         wall_distance_m_(occupancy.size(),
                          std::numeric_limits<double>::infinity()) {
     for (int i = 0; i < width * height; ++i) {
-      if (is_wall_or_unmapped(occupancy[i])) {
+      if (!is_free(occupancy[i])) {
         spread_wall_distance(cell(i));
       }
     }
@@ -76,10 +103,6 @@ class CostGrid {
   }
 
  private:
-  static bool is_wall_or_unmapped(int8_t occupancy) {
-    return occupancy < 0 || occupancy >= kWallOccupancyPercent;
-  }
-
   void spread_wall_distance(Cell wall) {
     const int reach =
         static_cast<int>(std::ceil(inflation_radius_m_ / resolution_m_));
@@ -89,9 +112,9 @@ class CostGrid {
         if (!contains(nearby)) {
           continue;
         }
-        double& distance_m = wall_distance_m_[index(nearby)];
-        distance_m =
-            std::min(distance_m, std::hypot(d_col, d_row) * resolution_m_);
+        double& nearest_m = wall_distance_m_[index(nearby)];
+        nearest_m =
+            std::min(nearest_m, std::hypot(d_col, d_row) * resolution_m_);
       }
     }
   }

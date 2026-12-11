@@ -1,7 +1,6 @@
 #include <cstdio>
 #include <optional>
 
-#include "bench/mode.h"
 #include "bench/motor_tests.h"
 #include "devices/encoder.h"
 #include "devices/imu.h"

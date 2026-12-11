@@ -11,6 +11,12 @@ struct DriveGeometry {
   double wheel_separation_m;
 };
 
+// As in /cmd_vel: turn rate counterclockwise positive.
+struct Velocity {
+  double speed_mps;
+  double turn_radps;
+};
+
 // Forward positive on both wheels.
 struct WheelPair {
   double left;
@@ -23,13 +29,13 @@ struct MotorPair {
   double second;
 };
 
-// Turn rate counterclockwise positive.
-inline WheelPair wheel_rps_from_twist(double linear_mps, double angular_radps,
-                                      const DriveGeometry& geometry) {
+inline WheelPair wheel_rps_from(const Velocity& velocity,
+                                const DriveGeometry& geometry) {
   const double half_track = geometry.wheel_separation_m / 2.0;
   const double metres_per_rev = std::numbers::pi * geometry.wheel_diameter_m;
-  return {(linear_mps - angular_radps * half_track) / metres_per_rev,
-          (linear_mps + angular_radps * half_track) / metres_per_rev};
+  return {
+      (velocity.speed_mps - velocity.turn_radps * half_track) / metres_per_rev,
+      (velocity.speed_mps + velocity.turn_radps * half_track) / metres_per_rev};
 }
 
 inline bool is_first_motor(const std::string& motor) {
