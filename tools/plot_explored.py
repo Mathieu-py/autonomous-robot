@@ -1,20 +1,18 @@
-"""Draws an explored map fitted onto a reference map of the same place, as
-compare_maps.py fits it: the reference's floor and walls, the explored walls
-by how far they lie from the reference's, the goals the robot dropped and
-where its bumper hit (from the run's bag, if given), and where it started.
-Run: python3 tools/plot_explored.py ~/maps/explored ~/maps/room out.png [bag]"""
+"""Draws an explored map fitted onto a reference map, with the goals the robot
+dropped and where its bumper hit if the run's bag is given.
+Run: python3 tools/plot_explored.py ~/maps/explored ~/maps/room out.png [bag]
+Maps are named without the extension."""
 import os
 import sys
 
 import numpy as np
 
-from chart_style import BLUE, GRID, INK, INK_2, ORANGE, plt
+from chart_style import BLUE, GRID, INK, SECONDARY_INK, ORANGE, plt
 from compare_maps import centres, compare, load_map
 from map_files import FREE, OCCUPIED
 from standing_drift import rotation_by
 
-# Further than this from the reference's walls, an explored wall isn't one of them.
-FAR_M = 0.15
+MAX_WALL_MISMATCH_M = 0.15
 
 
 def dropped_and_hit(bag):
@@ -47,12 +45,12 @@ def main():
     ax.imshow(np.where(cells == FREE, 1.0, np.nan), origin="lower", extent=extent,
               cmap="Greys", vmin=0, vmax=8, interpolation="nearest")
     walls = centres(cells == OCCUPIED, origin, resolution_m)
-    ax.scatter(*walls.T, s=6, marker="s", color=GRID, edgecolors=INK_2, linewidths=0.3,
+    ax.scatter(*walls.T, s=6, marker="s", color=GRID, edgecolors=SECONDARY_INK, linewidths=0.3,
                label="The reference map's walls (floor shaded)")
     explored_walls = fitted(centres(explored[0] == OCCUPIED, *explored[1:]))
-    near = distances <= FAR_M
+    near = distances <= MAX_WALL_MISMATCH_M
     ax.scatter(*explored_walls[near].T, s=5, color=BLUE,
-               label=f"Explored walls within {FAR_M * 100:.0f} cm of the reference's")
+               label=f"Explored walls within {MAX_WALL_MISMATCH_M * 100:.0f} cm of the reference's")
     ax.scatter(*explored_walls[~near].T, s=5, color=ORANGE,
                label="Explored walls further off")
     if len(sys.argv) == 5:

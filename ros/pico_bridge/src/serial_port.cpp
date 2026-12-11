@@ -52,7 +52,6 @@ bool is_would_block(int error) {
   return error == EAGAIN || error == EWOULDBLOCK;
 }
 
-// A hang-up usually shows first as EIO from write().
 [[noreturn]] void throw_lost_link(int error) {
   throw std::runtime_error(
       std::string("lost the Pico (unplugged or reset?): ") +
@@ -77,7 +76,7 @@ void SerialPort::read_available(std::string& buffer) {
     } else if (count == 0) {
       throw std::runtime_error("lost the Pico (unplugged or reset?): hang-up");
     } else if (is_would_block(errno)) {
-      return;  // nothing more to read for now
+      return;
     } else {
       throw_lost_link(errno);
     }

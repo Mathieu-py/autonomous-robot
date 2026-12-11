@@ -34,7 +34,7 @@ These are still 24.04 packages. Don't run `do-release-upgrade`, which the login 
 
 ## 2. The robot's packages
 
-Five ROS packages: `pico_bridge` (the Pico's serial link), `robot_description` (the URDF and `config/robot.yaml`, the one copy of the wheel diameter, track width, ticks per rev and motor wiring), `wheel_odometry`, `robot_ekf` (our own EKF), and `robot_nav` (our own planner and follower, section 14).
+Five ROS packages: `pico_bridge` (the Pico's serial link), `robot_description` (the URDF and `config/robot.yaml`, the one copy of the wheel diameter, track width, robot radius, ticks per rev and motor wiring), `wheel_odometry`, `robot_ekf` (our own EKF), and `robot_nav` (our own planner and follower, section 14).
 
 ```bash
 mkdir -p ~/robot_ws/src && cd ~/robot_ws/src

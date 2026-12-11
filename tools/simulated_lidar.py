@@ -1,16 +1,11 @@
 #!/usr/bin/env python3
-"""The simulator's LiDAR, exact and shaped as the C1's: on each of the loopback
-simulator's scans, remapped to sim_scan, publishes one on /scan with the C1's
-720 beams, each range cast cell by cell to where it enters the simulator's map,
-to 12 m. The simulator's own steps cell to cell and can slip past a corner
-cell, reading up to a cell (5 cm) long, and has 240 beams, which SLAM Toolbox
-won't take as the C1's. RViz's Publish Point (/clicked_point) draws a 0.3 m box
-there, for something put in the robot's way. sim.launch.py runs it.
+"""The simulator's LiDAR, recast exactly and shaped as the C1's: the simulator's
+own can read a cell long, and has too few beams for SLAM Toolbox. RViz's
+Publish Point draws a box in its way. sim.launch.py runs it.
 Run: simulated_lidar.py <map without .yaml> [NOISE_M [FRAME]]
-with NOISE_M the standard deviation of a normal error on each range (0), and
-FRAME the frame the map lies in as the simulator moves the robot: map (the
-default), or odom when SLAM publishes map -> odom, the simulator's start being
-the map's origin."""
+with NOISE_M the standard deviation of each range's error (0), and FRAME the
+frame the map lies in: map (the default), or odom when SLAM publishes
+map -> odom."""
 import os
 import signal
 import sys
@@ -21,14 +16,14 @@ from add_box import box_cells
 from map_files import OCCUPIED, read_map
 from odom_drive import yaw_from_quaternion
 
-# The C1's scan, as sllidar_ros2 publishes it: 720 beams from -pi to pi.
-BEAMS = 720
+# The C1's scan, as sllidar_ros2 publishes it.
+BEAM_COUNT = 720
 ANGLE_MIN_RAD = -np.pi
-ANGLE_INCREMENT_RAD = 2 * np.pi / (BEAMS - 1)
+ANGLE_INCREMENT_RAD = 2 * np.pi / (BEAM_COUNT - 1)
 RANGE_MIN_M = 0.05
 RANGE_MAX_M = 16.0
-CAST_M = 12.0  # the C1's reach; further beams count as no echo
-BOX_M = 0.3
+MAX_CAST_M = 12.0  # the C1's reach; further beams count as no echo
+BOX_SIZE_M = 0.3
 
 
 def load_map(map_base):
@@ -82,9 +77,9 @@ def exact_ranges(occupied, origin, resolution_m, laser_x, laser_y, angles_rad, m
 
 
 def draw_box(occupied, origin, resolution_m, x, y):
-    """Marks a BOX_M box centred on (x, y) occupied; its cell count."""
+    """Marks a BOX_SIZE_M box centred on (x, y) occupied; its cell count."""
     height, width = occupied.shape
-    cols, rows_from_top = box_cells(width, height, resolution_m, origin, x, y, BOX_M)
+    cols, rows_from_top = box_cells(width, height, resolution_m, origin, x, y, BOX_SIZE_M)
     for row in rows_from_top:
         occupied[height - 1 - row, cols.start:cols.stop] = True
     return len(cols) * len(rows_from_top)
@@ -117,7 +112,7 @@ def main():
     tf = Buffer()
     TransformListener(tf, node)
     publisher = node.create_publisher(LaserScan, "scan", qos_profile_sensor_data)
-    beam_angles_rad = ANGLE_MIN_RAD + np.arange(BEAMS) * ANGLE_INCREMENT_RAD
+    beam_angles_rad = ANGLE_MIN_RAD + np.arange(BEAM_COUNT) * ANGLE_INCREMENT_RAD
 
     def publish_from(sim_scan):
         try:
@@ -126,16 +121,16 @@ def main():
             return  # not on the map yet
         yaw_rad = yaw_from_quaternion(laser.rotation.z, laser.rotation.w)
         ranges = exact_ranges(occupied, origin, resolution_m, laser.translation.x,
-                              laser.translation.y, yaw_rad + beam_angles_rad, CAST_M)
+                              laser.translation.y, yaw_rad + beam_angles_rad, MAX_CAST_M)
         if noise_m > 0.0:
-            ranges = ranges + noise.normal(0.0, noise_m, BEAMS)
+            ranges = ranges + noise.normal(0.0, noise_m, BEAM_COUNT)
         scan = LaserScan()
         scan.header = sim_scan.header
         scan.angle_min = ANGLE_MIN_RAD
-        scan.angle_max = ANGLE_MIN_RAD + (BEAMS - 1) * ANGLE_INCREMENT_RAD
+        scan.angle_max = ANGLE_MIN_RAD + (BEAM_COUNT - 1) * ANGLE_INCREMENT_RAD
         scan.angle_increment = ANGLE_INCREMENT_RAD
         scan.scan_time = 0.1
-        scan.time_increment = 0.1 / BEAMS
+        scan.time_increment = 0.1 / BEAM_COUNT
         scan.range_min = RANGE_MIN_M
         scan.range_max = RANGE_MAX_M
         scan.ranges = ranges.tolist()
@@ -144,7 +139,8 @@ def main():
     def add_box_at(point):
         cells = draw_box(occupied, origin, resolution_m, point.point.x, point.point.y)
         node.get_logger().info(
-            f"A {BOX_M:.1f} m box at ({point.point.x:.2f}, {point.point.y:.2f}), {cells} cells")
+            f"A {BOX_SIZE_M:.1f} m box at ({point.point.x:.2f}, {point.point.y:.2f}), "
+            f"{cells} cells")
 
     node.create_subscription(LaserScan, "sim_scan", publish_from, qos_profile_sensor_data)
     node.create_subscription(PointStamped, "clicked_point", add_box_at, 10)

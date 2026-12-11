@@ -12,11 +12,12 @@ using robot_nav::Velocity;
 namespace {
 
 constexpr double kPeriodS = 0.05;
+constexpr double kRobotRadiusM = 0.127;
+constexpr double kHitArcRadiusM =
+    kRobotRadiusM + BumperRecovery::kHitPastBumperM;
 constexpr Pose2d kHitPose{1.0, 2.0, std::numbers::pi / 2};
-// A tick of backing up, at kBackUpSpeedMps.
 constexpr double kStepM = BumperRecovery::kBackUpSpeedMps * kPeriodS;
 
-// Moves the robot exactly as commanded, for the given periods.
 Velocity drive(BumperRecovery& recovery, Pose2d& robot, int periods) {
   Velocity command{};
   for (int i = 0; i < periods; ++i) {
@@ -34,7 +35,7 @@ double distance_m(const Pose2d& a, const Pose2d& b) {
 }  // namespace
 
 TEST(BumperRecovery, BacksStraightUpSlowly) {
-  BumperRecovery recovery;
+  BumperRecovery recovery(kRobotRadiusM);
   recovery.start(kHitPose, kHitPose);
   Pose2d robot = kHitPose;
   const Velocity command = drive(recovery, robot, 1);
@@ -44,30 +45,32 @@ TEST(BumperRecovery, BacksStraightUpSlowly) {
 }
 
 TEST(BumperRecovery, StopsTwentyCentimetresBack) {
-  BumperRecovery recovery;
+  BumperRecovery recovery(kRobotRadiusM);
   recovery.start(kHitPose, kHitPose);
   Pose2d robot = kHitPose;
   const Velocity command = drive(recovery, robot, 60);
   EXPECT_EQ(command, Velocity{});
-  EXPECT_NEAR(distance_m(robot, kHitPose), BumperRecovery::kBackUpM, kStepM);
+  EXPECT_NEAR(distance_m(robot, kHitPose), BumperRecovery::kBackUpDistanceM,
+              kStepM);
   EXPECT_TRUE(recovery.is_active());  // waiting for the Pico to clear
 }
 
 // Odometry is all it goes by: a map pose corrected mid-back-up can't end it.
 TEST(BumperRecovery, MeasuresHowFarItsBackedByOdometry) {
-  BumperRecovery recovery;
+  BumperRecovery recovery(kRobotRadiusM);
   const Pose2d by_odometry{-3.0, 0.5, std::numbers::pi / 2};
   recovery.start(kHitPose, by_odometry);
   Pose2d robot = by_odometry;
   drive(recovery, robot, 60);
-  EXPECT_NEAR(distance_m(robot, by_odometry), BumperRecovery::kBackUpM, kStepM);
+  EXPECT_NEAR(distance_m(robot, by_odometry), BumperRecovery::kBackUpDistanceM,
+              kStepM);
   const auto points = recovery.hit_points();
-  EXPECT_NEAR(points[points.size() / 2].y_m,
-              kHitPose.y_m + BumperRecovery::kHitRadiusM, 1e-9);
+  EXPECT_NEAR(points[points.size() / 2].y_m, kHitPose.y_m + kHitArcRadiusM,
+              1e-9);
 }
 
 TEST(BumperRecovery, StopsBackingUpAfterFourSecondsIfStuck) {
-  BumperRecovery recovery;
+  BumperRecovery recovery(kRobotRadiusM);
   recovery.start(kHitPose, kHitPose);
   Velocity command{};
   for (int i = 0; i < 81; ++i) {
@@ -77,7 +80,7 @@ TEST(BumperRecovery, StopsBackingUpAfterFourSecondsIfStuck) {
 }
 
 TEST(BumperRecovery, GivesUpIfThePicoStaysStopped) {
-  BumperRecovery recovery;
+  BumperRecovery recovery(kRobotRadiusM);
   recovery.start(kHitPose, kHitPose);
   Pose2d robot = kHitPose;
   drive(recovery, robot, 60);
@@ -88,7 +91,7 @@ TEST(BumperRecovery, GivesUpIfThePicoStaysStopped) {
 }
 
 TEST(BumperRecovery, EndsWhenFinished) {
-  BumperRecovery recovery;
+  BumperRecovery recovery(kRobotRadiusM);
   recovery.start(kHitPose, kHitPose);
   recovery.finish();
   EXPECT_FALSE(recovery.is_active());
@@ -96,16 +99,15 @@ TEST(BumperRecovery, EndsWhenFinished) {
 }
 
 TEST(BumperRecovery, RemembersTheHitJustPastTheBumpersFront) {
-  BumperRecovery recovery;
+  BumperRecovery recovery(kRobotRadiusM);
   recovery.start(kHitPose, kHitPose);
   const auto points = recovery.hit_points();
-  ASSERT_EQ(points.size(), static_cast<size_t>(BumperRecovery::kHitPoints));
+  ASSERT_EQ(points.size(), static_cast<size_t>(BumperRecovery::kHitArcPoints));
   const auto& middle = points[points.size() / 2];
   EXPECT_NEAR(middle.x_m, 1.0, 1e-9);
-  EXPECT_NEAR(middle.y_m, 2.0 + BumperRecovery::kHitRadiusM, 1e-9);
+  EXPECT_NEAR(middle.y_m, 2.0 + kHitArcRadiusM, 1e-9);
   for (const auto& p : points) {
-    EXPECT_NEAR(std::hypot(p.x_m - 1.0, p.y_m - 2.0),
-                BumperRecovery::kHitRadiusM, 1e-9);
+    EXPECT_NEAR(std::hypot(p.x_m - 1.0, p.y_m - 2.0), kHitArcRadiusM, 1e-9);
     EXPECT_GT(p.y_m, 2.0);  // all in front
   }
 }

@@ -1,8 +1,5 @@
-// The last guard before the wheels: relays cmd_vel_nav to /cmd_vel, but sends
-// zero instead while the command would bring the robot within 1 cm of
-// something /scan shows before it could stop, or while the scan is over 0.5 s
-// old. Zero too when the commands stop while it's moving, sooner than the
-// bridge's 1 s, and on Ctrl+C, a kill or a closed terminal.
+// Relays cmd_vel_nav to /cmd_vel, sending zero instead if the robot would hit
+// something, the scan is stale or the commands stop.
 
 #include <chrono>
 #include <csignal>
@@ -12,6 +9,7 @@
 
 #include "geometry_msgs/msg/twist.hpp"
 #include "rclcpp/rclcpp.hpp"
+#include "robot_nav/constants.hpp"
 #include "robot_nav/safety_stop.hpp"
 #include "robot_nav/scan_in_base.hpp"
 #include "robot_nav/velocity_ramp.hpp"
@@ -43,27 +41,24 @@ class SafetyStopNode : public rclcpp::Node {
     scan_subscription_ = create_subscription<sensor_msgs::msg::LaserScan>(
         "scan", rclcpp::SensorDataQoS(),
         [this](const sensor_msgs::msg::LaserScan& msg) { scan_.update(msg); });
-    timer_ = create_wall_timer(std::chrono::duration<double>(kPeriodS),
+    timer_ = create_wall_timer(std::chrono::duration<double>(kControlPeriodS),
                                [this] { on_tick(); });
   }
 
-  // A few times over, as pico_bridge listens best effort; else it repeats the
-  // last command for 1 s.
+  // Repeated, as pico_bridge listens best effort and else drives on for 1 s.
   void stop_on_exit() {
     if (!is_moving_ && zeros_left_ == 0) {
       return;  // teleop may be driving
     }
-    for (int i = 0; i < kZeros; ++i) {
+    for (int i = 0; i < kStopCommandRepeats; ++i) {
       publisher_->publish(geometry_msgs::msg::Twist{});
       std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
   }
 
  private:
-  static constexpr double kPeriodS = 0.05;  // as the follower's
-  static constexpr double kMaxScanAgeS = 0.5;
-  static constexpr double kInputTimeoutS = 0.2;
-  static constexpr int kZeros = 3;
+  static constexpr double kCommandTimeoutS = 0.2;
+  static constexpr int kStopCommandRepeats = 3;
 
   void on_command(const geometry_msgs::msg::Twist& twist) {
     last_command_ = now();
@@ -71,13 +66,12 @@ class SafetyStopNode : public rclcpp::Node {
     const double scan_age_s = scan_.age_s();
     if (command == Velocity{}) {
       publish(twist);
-    } else if (scan_age_s > kMaxScanAgeS) {
+    } else if (scan_age_s > kMaxDataAgeS) {
       RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000,
                            "No recent scan: stopping");
       publish(geometry_msgs::msg::Twist{});
     } else if (must_stop(scan_.points(), command, robot_radius_m_,
-                         scan_age_s + kPeriodS)) {
-      // age_s runs from the sweep's start, so this covers every point.
+                         scan_age_s + kControlPeriodS)) {
       RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 1000,
                            "Something too near to stop for: stopping");
       publish(geometry_msgs::msg::Twist{});
@@ -87,9 +81,9 @@ class SafetyStopNode : public rclcpp::Node {
   }
 
   void on_tick() {
-    if (is_moving_ && (now() - last_command_).seconds() > kInputTimeoutS) {
+    if (is_moving_ && (now() - last_command_).seconds() > kCommandTimeoutS) {
       RCLCPP_WARN(get_logger(), "Commands stopped: stopping");
-      zeros_left_ = kZeros;
+      zeros_left_ = kStopCommandRepeats;
     }
     if (zeros_left_ > 0) {
       publish(geometry_msgs::msg::Twist{});
@@ -120,8 +114,7 @@ class SafetyStopNode : public rclcpp::Node {
 }  // namespace robot_nav
 
 int main(int argc, char** argv) {
-  // Our own Ctrl+C, kill and closed-terminal handling, so the node can still
-  // stop the robot.
+  // Our own signal handling, so the node can stop the robot on exit.
   rclcpp::init(argc, argv, rclcpp::InitOptions(),
                rclcpp::SignalHandlerOptions::None);
   std::signal(SIGINT, robot_nav::request_exit);

@@ -1,8 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 project(robot_ekf)
 
-# Optimised unless a build type is given: the Pi runs these, several times
-# slower without it.
+# Optimised by default: several times faster on the Pi.
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
@@ -34,7 +33,6 @@ target_link_libraries(robot_ekf_node PRIVATE
   ${sensor_msgs_TARGETS}
   ${std_msgs_TARGETS})
 
-# Replays a recording through the EKF offline, to try EKF changes.
 add_executable(ekf_replay src/ekf_replay.cpp)
 target_link_libraries(ekf_replay PRIVATE
   Eigen3::Eigen

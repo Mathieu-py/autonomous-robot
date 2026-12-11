@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <span>
 
-// Timed phases, each ramping linearly; times in ms since the start.
+// Timed phases, each ramping linearly.
 
 struct Phase {
   float start_value;

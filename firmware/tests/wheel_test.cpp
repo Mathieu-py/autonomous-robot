@@ -4,8 +4,8 @@
 
 namespace {
 
-constexpr float kPeriod = 0.02f;
-constexpr Wheel::Config kConfig = {
+constexpr float kPeriodSeconds = 0.02f;
+constexpr Wheel::Config kWheelConfig = {
     .ticks_per_rev = 1000.0f,
     .max_accel_rps2 = 5.0f,
     .max_power = 0.95f,
@@ -16,11 +16,10 @@ constexpr Wheel::Config kConfig = {
               .k_i = 5.48f},
 };
 
-// A wheel that turned at speed_rps over the last period while given power.
 Wheel wheel_at(float speed_rps, float power) {
-  Wheel wheel(kConfig, 0);
-  const float ticks = speed_rps * kConfig.ticks_per_rev * kPeriod;
-  wheel.measure(static_cast<int32_t>(ticks), kPeriod);
+  Wheel wheel(kWheelConfig, 0);
+  const float ticks = speed_rps * kWheelConfig.ticks_per_rev * kPeriodSeconds;
+  wheel.measure(static_cast<int32_t>(ticks), kPeriodSeconds);
   wheel.set_power(power);
   return wheel;
 }

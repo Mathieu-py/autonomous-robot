@@ -4,7 +4,6 @@
 #include <stdexcept>
 #include <string>
 
-// Pure helpers: robot speeds to wheel speeds, and wheels to the Pico's motors.
 namespace pico_bridge {
 
 struct DriveGeometry {
@@ -24,7 +23,7 @@ struct MotorPair {
   double second;
 };
 
-// Forward speed and turn rate (counterclockwise positive) to wheel rev/s.
+// Turn rate counterclockwise positive.
 inline WheelPair wheel_rps_from_twist(double linear_mps, double angular_radps,
                                       const DriveGeometry& geometry) {
   const double half_track = geometry.wheel_separation_m / 2.0;
@@ -33,7 +32,6 @@ inline WheelPair wheel_rps_from_twist(double linear_mps, double angular_radps,
           (linear_mps + angular_radps * half_track) / metres_per_rev};
 }
 
-// "first" or "second", as robot.yaml names a Pico motor; anything else throws.
 inline bool is_first_motor(const std::string& motor) {
   if (motor != "first" && motor != "second") {
     throw std::invalid_argument("A motor is first or second, not " + motor);

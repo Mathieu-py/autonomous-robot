@@ -10,8 +10,14 @@
 
 #include "pico_bridge/vector3.hpp"
 
-// Pure helpers: the text lines exchanged with the Pico over USB serial.
+// The text lines exchanged with the Pico over USB serial.
 namespace pico_bridge {
+
+// The firmware has its own copy: change both.
+inline constexpr int kProtocolVersion = 1;
+
+// The stop reason while the motors may run.
+inline constexpr char kNoStopReason[] = "none";
 
 // "V <first_rps> <second_rps>"
 inline std::string format_command(double first_rps, double second_rps) {
@@ -57,9 +63,6 @@ std::optional<T> parse_number(const std::string& field) {
   }
   return value;
 }
-
-// The stop reason while the motors may run.
-constexpr char kNoStopReason[] = "none";
 
 // "S,<first_count>,<second_count>,<first_rps>,<second_rps>,<volts>,<stop>"
 struct PicoStatus {
@@ -112,16 +115,12 @@ inline std::optional<ImuSample> parse_imu_line(const std::string& line) {
                    {values[3], values[4], values[5]}};
 }
 
-// Repeated by the Pico while the battery is critically low. Its format never
-// changes, so a bridge on another protocol version still acts on it.
+// Its format never changes, so a bridge on another protocol version obeys it.
 inline bool is_shutdown_request(const std::string& line) {
   return line.starts_with("SHUTDOWN");
 }
 
-// The lines' format version this bridge speaks; the firmware has its own copy.
-constexpr int kProtocolVersion = 1;
-
-// "FIRMWARE: protocol <version>, build <git describe>": the version.
+// "FIRMWARE: protocol <version>, build <git describe>"
 inline std::optional<int> parse_firmware_protocol(const std::string& line) {
   constexpr std::string_view kPrefix = "FIRMWARE: protocol ";
   if (!line.starts_with(kPrefix)) {

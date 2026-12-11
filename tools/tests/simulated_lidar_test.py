@@ -2,7 +2,7 @@ import math
 
 import numpy as np
 
-from simulated_lidar import BOX_M, draw_box, exact_ranges
+from simulated_lidar import BOX_SIZE_M, draw_box, exact_ranges
 
 RESOLUTION_M = 0.05
 ORIGIN = (-1.0, -1.0)
@@ -53,4 +53,4 @@ def test_sees_a_box_drawn_in():
     cells = draw_box(occupied, ORIGIN, RESOLUTION_M, 0.5, 0.0)
     assert cells == 36  # 6 x 6 cells of 5 cm
     ranges = exact_ranges(occupied, ORIGIN, RESOLUTION_M, 0.0, 0.0, np.array([0.0]), 3.0)
-    assert abs(ranges[0] - (0.5 - BOX_M / 2)) <= 0.001
+    assert abs(ranges[0] - (0.5 - BOX_SIZE_M / 2)) <= 0.001

@@ -23,5 +23,4 @@ def bag_messages(bag_path, topics=None):
 
 
 def header_stamp_s(msg):
-    """A message's header stamp in seconds."""
     return msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9

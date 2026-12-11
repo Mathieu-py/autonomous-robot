@@ -19,7 +19,6 @@ constexpr DriveGeometry kGeometry{.wheel_diameter_m = 0.068,
 // Wheel angle that rolls a wheel this far.
 double angle_for(double metres) { return metres / kGeometry.wheel_radius_m(); }
 
-// Feeds the wheels' travel in many small steps, as /joint_states does.
 void drive(DiffDriveOdometry& odometry, double left_m, double right_m,
            int steps = 100) {
   for (int i = 1; i <= steps; ++i) {

@@ -57,8 +57,7 @@ std::vector<Point2d> wall_along(double y_m) {
   return points;
 }
 
-// Pure pursuit's gentle bend left, which takes the robot from 12 cm off
-// wall_along(0.247) to 6.3 cm, and points every 5 cm along it.
+// A gentle bend left, from 12 cm off wall_along(0.247) to 6.3 cm.
 constexpr Velocity kBendingLeft{0.2, 0.15};
 std::vector<Point2d> bend_left() {
   const double radius_m = kBendingLeft.speed_mps / kBendingLeft.turn_radps;
@@ -78,9 +77,8 @@ std::vector<Point2d> straight_ahead() {
   return points;
 }
 
-// Drives choose's commands at the follower's 20 Hz, from robot toward target,
-// all on the floor, seeing each of scans in turn: the nearest the robot's edge
-// came to the first, the truth.
+// Drives choose's commands, seeing each of scans in turn. Returns the nearest
+// the robot's edge came to the first, the truth.
 double nearest_while_going_round(Pose2d robot,
                                  const std::vector<std::vector<Point2d>>& scans,
                                  const Point2d& target, double seconds) {
@@ -118,8 +116,7 @@ TEST(LocalPlanner, KeepsPurePursuitsCommandWithNothingInTheWay) {
             preferred);
 }
 
-// Cruising to a goal 10 cm ahead, with a wall 20 cm past it: it brakes for
-// the goal, so its command goes through.
+// It brakes for the goal, 20 cm short of the wall.
 TEST(LocalPlanner, KeepsPurePursuitsCommandToAGoalShortOfAWall) {
   const std::vector<Point2d> wall = wall_ahead(0.1 + 0.2 + kRobotRadiusM);
   EXPECT_NE(kPlanner.choose(kCruising, kCruising, {}, {0.1, 0.0}, wall,
@@ -178,8 +175,9 @@ TEST(LocalPlanner, SteersRoundABoxAhead) {
   const Velocity chosen = kPlanner.choose(kCruising, kCruising, {}, {1.2, 0.0},
                                           obstacle, kCruiseSpeedMps);
   EXPECT_NE(chosen.turn_radps, 0.0);
-  EXPECT_GE(kPlanner.clearance_m(kCruising, chosen, obstacle),
-            LocalPlanner::kMarginM - LocalPlanner::kApproachSlackM - 1e-9);
+  EXPECT_GE(
+      kPlanner.clearance_m(kCruising, chosen, obstacle),
+      LocalPlanner::kMinClearanceM - LocalPlanner::kClearanceSlackM - 1e-9);
 }
 
 TEST(LocalPlanner, WaitsFacingATargetBehindAWallWithNoWayRound) {
@@ -291,17 +289,14 @@ TEST(DistanceField, PointsTheWayRoundAWall) {
 }
 
 TEST(LocalPlanner, TurnsTowardTheWayOutWhenHemmedIn) {
-  // 5.5 cm from a point ahead and to the left: no move straight ahead keeps
-  // the margin from it, so it must turn away first rather than wait facing
-  // the target.
+  // A point 5.5 cm off, ahead and left: it must turn away before driving.
   const Velocity chosen = kPlanner.choose({}, std::nullopt, {}, {1.0, -0.2},
                                           {{0.13, 0.127}}, kCruiseSpeedMps);
   EXPECT_NE(chosen, Velocity{});
 }
 
 TEST(LocalPlanner, SlidesPastSomethingInsideTheMarginBesideIt) {
-  // As in the simulator: a point beside the robot, a little ahead, 1.5 cm
-  // from its edge. Driving on, the gap shrinks 0.4 mm before it opens.
+  // 1.5 cm from its edge: the gap shrinks 0.4 mm before it opens.
   const Velocity chosen =
       kPlanner.choose({}, Velocity{0.2, 0.05}, {}, {0.43, 0.02},
                       {{0.010, 0.142}}, kCruiseSpeedMps);
@@ -311,32 +306,29 @@ TEST(LocalPlanner, SlidesPastSomethingInsideTheMarginBesideIt) {
 TEST(LocalPlanner, KeepsTheMarginTickAfterTickRoundABoxCorner) {
   const std::vector<Point2d> obstacle = box(0.6, 0.0, 0.3);
   for (const double start_y_m : {-0.31, -0.32, -0.34}) {
-    EXPECT_GE(nearest_while_going_round({0.0, start_y_m, 0.0}, {obstacle},
-                                        {1.2, 0.0}, 8.0),
-              LocalPlanner::kMarginM - LocalPlanner::kApproachSlackM - 0.001)
+    EXPECT_GE(
+        nearest_while_going_round({0.0, start_y_m, 0.0}, {obstacle}, {1.2, 0.0},
+                                  8.0),
+        LocalPlanner::kMinClearanceM - LocalPlanner::kClearanceSlackM - 0.001)
         << "starting at y " << start_y_m;
   }
 }
 
 TEST(LocalPlanner, NeverCreepsInOnALidarThatJumps) {
-  // As the simulator's at a box's corner: every other scan sees it 1 cm
-  // further than it is. Each could let it a little nearer than the last.
+  // Every other scan sees the box 1 cm further off than it is.
   const std::vector<std::vector<Point2d>> scans{box(0.6, 0.0, 0.3),
                                                 box(0.6, 0.0, 0.28)};
   for (const double start_y_m : {-0.31, -0.32, -0.34}) {
-    EXPECT_GE(
-        nearest_while_going_round({0.0, start_y_m, 0.0}, scans, {1.2, 0.0},
-                                  8.0),
-        LocalPlanner::kMarginM - LocalPlanner::kApproachSlackM - 0.01 - 0.001)
+    EXPECT_GE(nearest_while_going_round({0.0, start_y_m, 0.0}, scans,
+                                        {1.2, 0.0}, 8.0),
+              LocalPlanner::kMinClearanceM - LocalPlanner::kClearanceSlackM -
+                  0.01 - 0.001)
         << "starting at y " << start_y_m;
   }
 }
 
 TEST(LocalPlanner, DrivesOnFromJustOutsideTheMarginOfABoxCorner) {
-  // As in the simulator: a box's corner ahead and to the left, 3.3 cm from
-  // the robot's edge, and the target past the box. The robot's own cell lies
-  // within the field's margin, which once made every move look like no
-  // progress, so it stood still.
+  // 3.3 cm from the robot's edge, so its own cell is within the margin.
   const Point2d corner{0.03, 0.161};
   const Point2d along{0.969, 0.247};  // the box's near face, ahead
   const Point2d up{-0.247, 0.969};    // its side face, to the left

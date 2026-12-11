@@ -6,8 +6,7 @@ project(firmware_tests CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 add_compile_options(-Wall -Wextra -Werror)
-# Trap undefined behaviour (a NaN cast to an integer, a float divided by
-# zero), memory errors and out-of-range std::array or std::span indexing.
+# Trap undefined behaviour, memory errors and out-of-range indexing.
 add_compile_options(-fsanitize=address,undefined,float-cast-overflow,float-divide-by-zero
   -fno-sanitize-recover=all -D_GLIBCXX_ASSERTIONS)
 add_link_options(-fsanitize=address,undefined,float-cast-overflow,float-divide-by-zero)

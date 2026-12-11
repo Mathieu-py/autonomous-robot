@@ -1,9 +1,6 @@
-"""How late /scan's stamps are against when the scans were taken, from a
-recording with turns in it: on each turn, every scan's heading from the
-first's, by fitting each scan's points onto the next's, against the EKF's
-heading at the scans' stamps moved by a trial offset. The best-fitting offset
-is how much later than its stamp a scan was taken: 75-85 ms on 7-8 December
-2026's tours, which scan_restamp.py now adds, so it should read about 0.
+"""How much later than its stamp each scan was taken, from a recording with turns
+in it: the offset that best lines the scans' headings up with the EKF's. With
+scan_restamp.py's correction it should read about 0.
 
 Usage (ROS 2 sourced):
   python3 tools/scan_lag.py <bag dir> [...]
@@ -16,22 +13,22 @@ import numpy as np
 
 from standing_drift import read_bag, rigid_fit
 
-TURN_RADPS = 0.3  # turning faster than this ...
-MIN_TURN_S = 1.0  # ... for longer than this is a turn
-MARGIN_S = 0.5  # of scans either side of it
-MIN_SCANS = 10
+MIN_TURN_RADPS = 0.3
+MIN_TURN_S = 1.0
+TURN_MARGIN_S = 0.5  # of scans either side of a turn
+MIN_SCANS_PER_TURN = 10
 MIN_TURN_DEG = 45  # smaller turns barely tell offsets apart
-OFFSETS_S = np.arange(-0.2, 0.2001, 0.005)
+TRIAL_OFFSETS_S = np.arange(-0.2, 0.2001, 0.005)
 
 
 def turning_spans(track):
     """Each turn in a track of (stamp, x, y, yaw) rows, as (start_s, end_s)
-    widened by MARGIN_S."""
+    widened by TURN_MARGIN_S."""
     stamps, yaw = track[:, 0], np.unwrap(track[:, 3])
-    is_turning = np.abs(np.gradient(yaw, stamps)) > TURN_RADPS
+    is_turning = np.abs(np.gradient(yaw, stamps)) > MIN_TURN_RADPS
     changes = np.flatnonzero(np.diff(is_turning.astype(int))) + 1
     bounds = np.r_[0, changes, len(is_turning)]
-    return [(stamps[first] - MARGIN_S, stamps[end - 1] + MARGIN_S)
+    return [(stamps[first] - TURN_MARGIN_S, stamps[end - 1] + TURN_MARGIN_S)
             for first, end in zip(bounds, bounds[1:])
             if is_turning[first] and stamps[end - 1] - stamps[first] > MIN_TURN_S]
 
@@ -58,7 +55,7 @@ def best_offset_s(scan_stamps, headings, track):
         ekf = np.interp(scan_stamps + offset_s, stamps, yaw)
         return np.std(headings - (ekf - ekf[0]))
 
-    return float(min(OFFSETS_S, key=misfit))
+    return float(min(TRIAL_OFFSETS_S, key=misfit))
 
 
 def main():
@@ -71,7 +68,7 @@ def main():
         offsets_s = []
         for start_s, end_s in turning_spans(track):
             turn_scans = [(t, p) for t, p in scans if start_s <= t <= end_s]
-            if len(turn_scans) < MIN_SCANS:
+            if len(turn_scans) < MIN_SCANS_PER_TURN:
                 continue
             headings = scan_headings(turn_scans, track)
             turn_deg = math.degrees(headings[-1])

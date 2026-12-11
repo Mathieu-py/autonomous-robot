@@ -17,59 +17,17 @@
 #include "pico/cyw43_arch.h"
 #include "pico/stdio_usb.h"
 #include "pico/stdlib.h"
+#include "robot_config.h"
 
 namespace {
 
 constexpr Mode kMode = Mode::kDrive;
-
-constexpr uint kFirstEncoderPinA = 2;
-constexpr uint kSecondEncoderPinA = 6;
-constexpr uint kFirstMotorPinA = 10;
-constexpr uint kSecondMotorPinA = 12;
-constexpr uint kFirstBumperPin = 14;
-constexpr uint kSecondBumperPin = 15;
-constexpr uint kBatteryPin = 28;
-constexpr uint kImuSdaPin = 4;  // I2C0
-constexpr uint kImuSclPin = 5;
-constexpr uint kBatteryAdcInput = kBatteryPin - 26;  // GP26-29 are ADC 0-3
-
-// 33k/10k divider; 12-bit ADC on a 3.3 V reference.
-constexpr float kBatteryVoltsPerCount =
-    3.3f / 4095.0f * (33.0f + 10.0f) / 10.0f;
 
 constexpr uint32_t kControlPeriodMs = 20;
 constexpr uint32_t kWatchdogTimeoutMs = 100;
 constexpr int64_t kCommandTimeoutMs = 250;
 constexpr uint32_t kLedIntervalMs = 500;
 constexpr uint32_t kFirmwareLineIntervalMs = 1000;
-
-// Same for both wheels; CMakeLists.txt reads them from robot.yaml.
-constexpr float kTicksPerRev = ROBOT_TICKS_PER_REV;
-constexpr float kMaxWheelRps = ROBOT_MAX_WHEEL_RPS;
-constexpr float kMaxWheelAccelRps2 = ROBOT_MAX_WHEEL_ACCEL_RPS2;
-// From robot.yaml's motor mapping too: which way is forward for each motor.
-constexpr ForwardSigns kForwardSigns = {
-    .first = ROBOT_FIRST_MOTOR_REVERSED ? -1.0f : 1.0f,
-    .second = ROBOT_SECOND_MOTOR_REVERSED ? -1.0f : 1.0f};
-
-constexpr Wheel::Config wheel_config(const MotorGains& gains) {
-  return {.ticks_per_rev = kTicksPerRev,
-          .max_accel_rps2 = kMaxWheelAccelRps2,
-          .max_power = Motor::kMaxPower,
-          .gains = gains};
-}
-
-// Gains from results/sysid/2026-11-09-run01 (see results/README.md).
-constexpr Wheel::Config kFirstWheelConfig = wheel_config({.k_s = 0.012f,
-                                                          .k_v = 0.345f,
-                                                          .k_a = 0.0174f,
-                                                          .k_p = 0.277f,
-                                                          .k_i = 5.48f});
-constexpr Wheel::Config kSecondWheelConfig = wheel_config({.k_s = 0.010f,
-                                                           .k_v = 0.349f,
-                                                           .k_a = 0.0171f,
-                                                           .k_p = 0.272f,
-                                                           .k_i = 5.54f});
 
 [[noreturn]] void halt(const char* reason) {
   while (true) {
@@ -124,7 +82,6 @@ void read_commands(DriveCommandReader& reader, LatestCommand& latest,
   }
 }
 
-// Any input, from the bridge or a key in the viewer, stops a bench test.
 void stop_test_on_input(MotorTest& test) {
   while (getchar_timeout_us(0) != PICO_ERROR_TIMEOUT) {
     test.stop_on_input();
@@ -259,7 +216,6 @@ int main() {
       }
     }
 
-    // Repeated, so a bridge that flushes as it opens the port still sees it.
     if (!motor_test && firmware_line_timer.tick(now_us)) {
       print_firmware_line();
     }

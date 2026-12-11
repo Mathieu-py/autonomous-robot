@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from standing_drift import (LEAVE_S, SETTLE_S, moved_m, rigid_fit_m,
+from standing_drift import (DEPARTURE_MARGIN_S, SETTLE_S, moved_m, rigid_fit_m,
                             scan_points, standing_spans)
 
 
@@ -31,8 +31,8 @@ def turned(points, turn_deg, shift):
 
 def test_a_stand_runs_from_settled_until_the_next_path():
     assert standing_spans([10.0, 30.0], [5.0, 13.0, 40.0], 50.0) == \
-        pytest.approx([(10.0 + SETTLE_S, 13.0 - LEAVE_S),
-                       (30.0 + SETTLE_S, 40.0 - LEAVE_S)])
+        pytest.approx([(10.0 + SETTLE_S, 13.0 - DEPARTURE_MARGIN_S),
+                       (30.0 + SETTLE_S, 40.0 - DEPARTURE_MARGIN_S)])
 
 
 def test_the_last_stand_runs_to_the_end_of_the_recording():

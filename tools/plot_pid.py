@@ -6,7 +6,7 @@ import sys
 
 import matplotlib.pyplot as plt
 
-from chart_style import BLUE, INK_2, ORANGE, plot_target
+from chart_style import BLUE, SECONDARY_INK, ORANGE, plot_target
 from log_reader import read_log_rows
 
 
@@ -26,7 +26,7 @@ def main():
         gridspec_kw={"height_ratios": [3, 2], "hspace": 0.12})
 
     for ax in (ax_speed, ax_power):
-        ax.axhline(0, color=INK_2, linewidth=0.8)
+        ax.axhline(0, color=SECONDARY_INK, linewidth=0.8)
 
     plot_target(ax_speed, t, target, "Target")
     ax_speed.plot(t, first_speed, color=BLUE, linewidth=2, label="First wheel")
@@ -47,7 +47,7 @@ def main():
         upper, lower = lower, upper
     for (name, y), offset in ((upper, 6), (lower, -6)):
         ax_power.annotate(name, (t[-1], y), xytext=(6, offset),
-                          textcoords="offset points", color=INK_2, va="center")
+                          textcoords="offset points", color=SECONDARY_INK, va="center")
 
     fig.savefig(out_path, dpi=150, bbox_inches="tight")
     print(f"{len(rows)} samples plotted to {out_path}")

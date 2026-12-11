@@ -3,7 +3,7 @@ import math
 import numpy as np
 import pytest
 
-from scan_lag import MARGIN_S, best_offset_s, scan_headings, turning_spans
+from scan_lag import TURN_MARGIN_S, best_offset_s, scan_headings, turning_spans
 from standing_drift_test import room_points, turned
 
 
@@ -17,7 +17,7 @@ def track_turning(turn_rate_radps, still_s, turn_s, period_s=0.02):
 def test_a_turn_spans_its_turning_and_a_margin_either_side():
     spans = turning_spans(track_turning(1.0, still_s=2.0, turn_s=3.0))
     assert len(spans) == 1
-    assert spans[0] == pytest.approx((2.0 - MARGIN_S, 5.0 + MARGIN_S), abs=0.05)
+    assert spans[0] == pytest.approx((2.0 - TURN_MARGIN_S, 5.0 + TURN_MARGIN_S), abs=0.05)
 
 
 def test_a_short_turn_is_left_out():

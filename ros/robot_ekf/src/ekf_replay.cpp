@@ -1,8 +1,5 @@
-// Replays a recording's /odom and /imu/data_raw through our EKF, every
-// reading in stamp order as robot_ekf_node releases them, and prints the pose
-// at each wheel reading as CSV: stamp_s,x_m,y_m,yaw_rad. For trying EKF
-// changes on recorded drives, scored by tools/end_pose_errors.py or
-// tools/standing_drift.py.
+// Replays a recording's /odom and /imu/data_raw through our EKF and prints its
+// poses as CSV.
 // Usage: ros2 run robot_ekf ekf_replay <bag dir> > <csv>
 
 #include <algorithm>

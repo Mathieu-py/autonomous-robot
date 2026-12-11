@@ -43,8 +43,7 @@ slam_toolbox:
     # General Parameters
     use_scan_matching: true
     use_scan_barycenter: true
-    # ours: a scan every 20-30 cm; turning on the spot adds none, whatever the
-    # heading below, unless check_min_dist_and_heading_precisely
+    # ours: a scan every 20-30 cm; turning on the spot adds none
     minimum_travel_distance: 0.15
     minimum_travel_heading: 0.25
     check_min_dist_and_heading_precisely: false

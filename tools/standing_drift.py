@@ -1,15 +1,11 @@
-"""How far the odom pose moved while the robot stood at each goal of a tour
-by our follower, against how far the scans say it really moved: a pose that
-moves under a still robot shifts where localization thinks it is.
+"""How far the odom pose moved while the robot stood at each goal of a tour by
+our follower, against how far the scans say it really moved.
 
 Usage (ROS 2 sourced):
   python3 tools/standing_drift.py <bag dir> [replay csv ...]
 
-Each stand runs from SETTLE_S after the follower's "At the goal" until its
-next "Following a path", or the end of the recording. The recorded pose is
-odom -> base_link from /tf; each replay CSV, written by
-`ros2 run robot_ekf ekf_replay <bag dir>`, adds that EKF's pose. All times
-are the robot's: header stamps and the follower's log.
+Each replay CSV, from `ros2 run robot_ekf ekf_replay <bag dir>`, adds that
+EKF's pose.
 """
 import math
 import os
@@ -22,24 +18,24 @@ from end_pose_errors import replay_poses
 from odom_drive import yaw_from_quaternion
 
 SETTLE_S = 0.6  # the robot rocks for about 0.3 s after its last turn
-LEAVE_S = 0.1  # before the next path, ahead of the robot moving off
-SCANS_S = 0.5  # of scans at each end of a stand, for the fit
+DEPARTURE_MARGIN_S = 0.1  # before the next path, ahead of the robot moving off
+SCAN_WINDOW_S = 0.5  # of scans at each end of a stand, for the fit
 MAX_RANGE_M = 4.0  # farther, the walls' points are sparse
 FIT_MAX_ROUNDS = 40
 FIT_KEEP_PERCENT = 80  # of the closest pairs, so what only one scan saw is left out
-FIT_SETTLED_M = 1e-5  # a round that moves the points less has converged
-NORMAL_POINTS = 6  # nearest points, the point itself included, to fit a wall to
+FIT_CONVERGED_M = 1e-5  # a round that moves the points less has converged
+WALL_FIT_POINTS = 6  # nearest points, the point itself included, to fit a wall to
 
 
 def standing_spans(arrived_s, left_s, end_s):
     """(start, end) of each stand: from SETTLE_S after an arrival until
-    LEAVE_S before the next departure, or end_s; stands too short to fit two
+    DEPARTURE_MARGIN_S before the next departure, or end_s; stands too short to fit two
     sets of scans are left out."""
     spans = []
     for arrival_s in arrived_s:
         start_s = arrival_s + SETTLE_S
-        stop_s = min([s - LEAVE_S for s in left_s if s > arrival_s] + [end_s])
-        if stop_s - start_s >= 2 * SCANS_S:
+        stop_s = min([s - DEPARTURE_MARGIN_S for s in left_s if s > arrival_s] + [end_s])
+        if stop_s - start_s >= 2 * SCAN_WINDOW_S:
             spans.append((start_s, stop_s))
     return spans
 
@@ -73,7 +69,7 @@ def wall_normals(points):
     """Each point's normal: across the line that best fits it and its
     nearest points, mostly a wall's."""
     closest = np.argpartition(squared_distances(points, points),
-                              NORMAL_POINTS, axis=1)[:, :NORMAL_POINTS]
+                              WALL_FIT_POINTS, axis=1)[:, :WALL_FIT_POINTS]
     around = points[closest] - points[closest].mean(axis=1, keepdims=True)
     spread = np.einsum("nki,nkj->nij", around, around)
     return np.linalg.eigh(spread)[1][:, :, 0]  # across the least spread
@@ -116,7 +112,7 @@ def rigid_fit(before, after, guess_turn_rad=0.0):
         rotation = step_rotation @ rotation
         shift = step_rotation @ shift + step_shift
         step_m = np.abs(moved @ step_rotation.T + step_shift - moved).max()
-        if step_m < FIT_SETTLED_M:
+        if step_m < FIT_CONVERGED_M:
             break
     return math.atan2(rotation[1, 0], rotation[0, 0]), shift
 
@@ -180,8 +176,8 @@ def main():
     print(f"{len(spans)} stands; how far each says the robot moved:")
     for goal, (start_s, end_s) in enumerate(spans, 1):
         moves_cm = {"scans": 100 * rigid_fit_m(
-            points_between(scans, start_s, start_s + SCANS_S),
-            points_between(scans, end_s - SCANS_S, end_s))}
+            points_between(scans, start_s, start_s + SCAN_WINDOW_S),
+            points_between(scans, end_s - SCAN_WINDOW_S, end_s))}
         for name, track in tracks.items():
             moves_cm[name] = 100 * moved_m(track, start_s, end_s)
         for name, move_cm in moves_cm.items():

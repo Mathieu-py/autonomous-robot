@@ -18,14 +18,13 @@ import numpy as np
 from chart_style import BLUE, INK
 from log_reader import read_log_rows
 
-# The identification log's columns.
 T_MS_COL, PHASE_COL, POWER_COL, FIRST_SPEED_COL, SECOND_SPEED_COL = range(5)
 COLUMN_COUNT = 5
 
 RAMP_PHASES = (0, 4)
 STEP_PHASES = (2, 6)
-MOVING_RPS = 0.05  # slower samples are mostly static friction, so skipped
-STEADY_MS = 500  # end of each step used as its steady speed
+MIN_MOVING_RPS = 0.05  # slower samples are mostly static friction, so skipped
+STEADY_WINDOW_MS = 500  # end of each step used as its steady speed
 
 
 StepFit = namedtuple("StepFit", "tau theta v_ss t v power")
@@ -38,7 +37,7 @@ def step_model(t, v_ss, tau, theta):
 
 def fit_ramps(data, speed_col):
     rows = data[np.isin(data[:, PHASE_COL], RAMP_PHASES)]
-    rows = rows[np.abs(rows[:, speed_col]) > MOVING_RPS]
+    rows = rows[np.abs(rows[:, speed_col]) > MIN_MOVING_RPS]
     speed, power = rows[:, speed_col], rows[:, POWER_COL]
     a = np.column_stack([np.sign(speed), speed])
     (k_s, k_v), *_ = np.linalg.lstsq(a, power, rcond=None)
@@ -50,7 +49,7 @@ def fit_step(data, phase, speed_col):
     rows = data[data[:, PHASE_COL] == phase]
     t = (rows[:, T_MS_COL] - rows[0, T_MS_COL]) / 1000.0
     v = rows[:, speed_col]
-    v_ss = float(np.mean(v[t >= t[-1] - STEADY_MS / 1000.0]))
+    v_ss = float(np.mean(v[t >= t[-1] - STEADY_WINDOW_MS / 1000.0]))
     best = (np.inf, 0.0, 0.0)
     for theta in np.arange(0.0, 0.081, 0.001):
         for tau in np.arange(0.005, 0.401, 0.001):

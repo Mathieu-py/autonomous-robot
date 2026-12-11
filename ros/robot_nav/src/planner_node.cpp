@@ -1,18 +1,11 @@
-// Plans a path on /map with our A* from the robot's map pose to each
-// /goal_pose (RViz's 2D Goal Pose, tools/goal_runs.py), keeping the robot's
-// radius clear of walls, and publishes it on /plan: empty when there's none.
-// On each new map it plans again, and sends the new path if the old one is
-// now shut or costs clearly more. With explore set, it explores: it chooses
-// the goals itself, frontier by frontier (explorer.hpp), shown on /frontiers,
-// until it's back at the start; a goal from RViz ends that, as does a goal
-// dropped while the Pico reports a low battery. Where the bumper hit
-// (bumper_hits, from the follower) stays a wall, as the LiDAR can't see it.
+// Plans a path on /map with A* to each /goal_pose, publishes it on /plan (empty
+// when there's none) and replans as the map changes. With explore set, it
+// chooses the goals itself.
 
 #include <chrono>
 #include <cmath>
 #include <limits>
 #include <memory>
-#include <numbers>
 #include <optional>
 #include <string>
 #include <vector>
@@ -23,9 +16,11 @@
 #include "nav_msgs/msg/path.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "robot_nav/a_star.hpp"
+#include "robot_nav/constants.hpp"
 #include "robot_nav/cost_grid.hpp"
 #include "robot_nav/explorer.hpp"
 #include "robot_nav/frontiers.hpp"
+#include "robot_nav/geometry.hpp"
 #include "robot_nav/local_planner.hpp"
 #include "robot_nav/scan_in_base.hpp"
 #include "std_msgs/msg/string.hpp"
@@ -86,18 +81,15 @@ class PlannerNode : public rclcpp::Node {
 
  private:
   // Nearer the goal than this, a new map can't change the way much.
-  static constexpr double kReplanFromM = 0.3;
-  // A new path is sent only if it costs this much less, so near-equal ways
-  // don't swap back and forth as the map changes.
-  static constexpr double kReplanSavingM = 0.5;
-  // Past this from the robot, a path cell that's no longer passable shuts it:
-  // nearer, the robot may be within its radius of a wall, as A* allows.
-  static constexpr double kShutBeyondM = 0.2;
-  // A result for a goal this near the current one, facing the same way, is its.
-  static constexpr double kSameGoalM = 0.02;
-  static constexpr double kSameGoalRad = 0.02;
-  // As pico_bridge publishes it, from the firmware's name.
-  static constexpr char kLowBattery[] = "low battery";
+  static constexpr double kMinReplanDistanceM = 0.3;
+  // How much cheaper a new path must be, so near-equal ones don't swap back and
+  // forth.
+  static constexpr double kMinReplanSavingM = 0.5;
+  // Impassable path cells this near the robot don't shut the path: A* lets it
+  // start too near a wall.
+  static constexpr double kBlockedCellIgnoreDistanceM = 0.2;
+  // At a goal it chose, the robot faces along the path's last stretch.
+  static constexpr double kLastStretchM = 0.3;
 
   void on_map(const nav_msgs::msg::OccupancyGrid& map) {
     map_frame_ = map.header.frame_id;
@@ -155,8 +147,7 @@ class PlannerNode : public rclcpp::Node {
               yaw_rad_from(goal.pose.orientation)});
   }
 
-  // The follower reached or dropped a goal: the current one, unless an
-  // earlier goal's report crossed the current one's path.
+  // Ignores a late report of an earlier goal.
   void on_result(const geometry_msgs::msg::PoseStamped& result,
                  bool has_arrived) {
     if (!goal_ || !is_current_goal(result)) {
@@ -168,7 +159,7 @@ class PlannerNode : public rclcpp::Node {
       return;
     }
     // Otherwise every goal after it is dropped too, and each counted as tried.
-    if (!has_arrived && pico_stop_reason_ == kLowBattery) {
+    if (!has_arrived && pico_stop_reason_ == kLowBatteryStopReason) {
       explorer_.stop();
       publish_markers({});
       RCLCPP_WARN(get_logger(),
@@ -178,14 +169,13 @@ class PlannerNode : public rclcpp::Node {
     tell_explorer(has_arrived);
   }
 
-  // A wall from now on: the next map plans round it, or the explorer moves on.
   void on_bumper_hit(const geometry_msgs::msg::PolygonStamped& hit) {
     if (hit.header.frame_id != map_frame_ || hit.polygon.points.empty() ||
         !grid_) {
       return;
     }
     for (const auto& point : hit.polygon.points) {
-      bumped_.push_back({point.x, point.y});
+      bumper_hits_.push_back({point.x, point.y});
     }
     build_grid(grid_->width(), grid_->height());
     const auto& middle = hit.polygon.points[hit.polygon.points.size() / 2];
@@ -194,9 +184,9 @@ class PlannerNode : public rclcpp::Node {
                 middle.x, middle.y);
   }
 
-  // The grid on occupancy_, with the bumper's walls.
   void build_grid(int width, int height) {
-    occupancy_ = with_walls_at(occupancy_, width, height, placement_, bumped_);
+    occupancy_ =
+        with_walls_at(occupancy_, width, height, placement_, bumper_hits_);
     grid_.emplace(occupancy_, width, height, placement_.resolution_m,
                   clearance_m(), inflation_radius_m_);
     grid_if_floor_.emplace(with_unmapped_as_floor(occupancy_), width, height,
@@ -208,15 +198,15 @@ class PlannerNode : public rclcpp::Node {
     return grid_->contains(placement_.cell_at({robot.x_m, robot.y_m}));
   }
 
-  // Each cell's cost from the robot, which must be on the map, as A* would pay.
+  // The robot must be on the map.
   std::vector<double> costs_from(const Pose2d& robot) const {
     return AStar(*grid_).costs_from(placement_.cell_at({robot.x_m, robot.y_m}));
   }
 
-  // The map's frontiers, with goals the explorer hasn't tried.
   std::vector<Frontier> frontiers_with(const std::vector<double>& costs) const {
     return find_frontiers(occupancy_, *grid_, *grid_if_floor_, costs,
-                          placement_, explorer_.tried(), Explorer::kTriedM);
+                          placement_, explorer_.tried(),
+                          Explorer::kTriedDistanceM);
   }
 
   bool is_exploring() const {
@@ -225,14 +215,11 @@ class PlannerNode : public rclcpp::Node {
   }
 
   bool is_current_goal(const geometry_msgs::msg::PoseStamped& result) const {
-    return std::hypot(result.pose.position.x - goal_->x_m,
-                      result.pose.position.y - goal_->y_m) < kSameGoalM &&
-           std::abs(std::remainder(
-               yaw_rad_from(result.pose.orientation) - goal_->yaw_rad,
-               2.0 * std::numbers::pi)) < kSameGoalRad;
+    return is_same_goal({result.pose.position.x, result.pose.position.y,
+                         yaw_rad_from(result.pose.orientation)},
+                        *goal_);
   }
 
-  // Whether the robot can still get to its goal on this map.
   bool is_goal_reachable(const std::vector<double>& costs) const {
     if (!goal_) {
       return true;
@@ -242,18 +229,17 @@ class PlannerNode : public rclcpp::Node {
            std::isfinite(costs[grid_->index(cell)]);
   }
 
-  // Going back, the bumper's walls go, as a foot that's moved on since may
-  // have made one.
+  // Forgets bumper hits on the way back: what it hit may have moved.
   void tell_explorer_no_way() {
-    if (explorer_.state() == Explorer::State::kReturning && !bumped_.empty()) {
+    if (explorer_.state() == Explorer::State::kReturning &&
+        !bumper_hits_.empty()) {
       RCLCPP_WARN(get_logger(),
                   "No way back: trying without the walls where the bumper hit");
-      bumped_.clear();
+      bumper_hits_.clear();
     }
     tell_explorer(false);
   }
 
-  // The goal reached or given up: the explorer's next comes on the next map.
   void tell_explorer(bool has_arrived) {
     const Explorer::State before = explorer_.state();
     explorer_.on_result(has_arrived, now().seconds());
@@ -286,16 +272,15 @@ class PlannerNode : public rclcpp::Node {
     }
   }
 
-  // Plans there and sends the path, telling the explorer when there's none.
   void drive_to(const Pose2d& goal) {
     goal_ = goal;
     const auto start = std::chrono::steady_clock::now();
     path_ = plan_to(goal);
     const std::chrono::duration<double, std::milli> planning_time =
         std::chrono::steady_clock::now() - start;
+    // The LiDAR sees all round, so there's no need to turn at the goal.
     if (explorer_.state() == Explorer::State::kExploring && path_.size() >= 2) {
-      goal_->yaw_rad =
-          arriving_yaw_rad(path_);  // the LiDAR sees all round: no turn there
+      goal_->yaw_rad = arriving_yaw_rad(path_);
     }
     publish_path(path_);
     if (!path_.empty()) {
@@ -309,11 +294,10 @@ class PlannerNode : public rclcpp::Node {
     }
   }
 
-  // Sends a new path if the old one is now shut, or the new one costs
-  // clearly less; stops the robot if neither gets there.
+  // Stops the robot if neither the old path nor a new one gets there.
   void replan(const Pose2d& robot) {
     if (std::hypot(goal_->x_m - robot.x_m, goal_->y_m - robot.y_m) <
-            kReplanFromM ||
+            kMinReplanDistanceM ||
         path_.size() < 2) {
       return;
     }
@@ -322,7 +306,7 @@ class PlannerNode : public rclcpp::Node {
     const double new_cost = path.empty()
                                 ? std::numeric_limits<double>::infinity()
                                 : cost_along(robot, path);
-    if (!path.empty() && new_cost < old_cost - kReplanSavingM) {
+    if (!path.empty() && new_cost < old_cost - kMinReplanSavingM) {
       if (std::isinf(old_cost)) {
         RCLCPP_INFO(get_logger(), "Replanned: the way was shut");
       } else {
@@ -342,7 +326,7 @@ class PlannerNode : public rclcpp::Node {
     }
   }
 
-  // The path from its point nearest the robot on.
+  // From the point nearest the robot on.
   std::vector<Point2d> rest_of_path(const Pose2d& robot) const {
     size_t nearest = 0;
     for (size_t i = 1; i < path_.size(); ++i) {
@@ -353,8 +337,7 @@ class PlannerNode : public rclcpp::Node {
     return {path_.begin() + nearest, path_.end()};
   }
 
-  // What A* would pay from the robot along path on this map: infinite if
-  // a cell on it, past kShutBeyondM, is no longer passable.
+  // What A* would pay along path; infinite if it's now shut.
   double cost_along(const Pose2d& robot,
                     const std::vector<Point2d>& path) const {
     double cost = 0.0;
@@ -365,7 +348,7 @@ class PlannerNode : public rclcpp::Node {
         return std::numeric_limits<double>::infinity();
       }
       if (!grid_->is_passable(cell) &&
-          distance_m(robot, point) > kShutBeyondM) {
+          distance_m(robot, point) > kBlockedCellIgnoreDistanceM) {
         return std::numeric_limits<double>::infinity();
       }
       cost += std::hypot(point.x_m - from.x_m, point.y_m - from.y_m) *
@@ -375,8 +358,7 @@ class PlannerNode : public rclcpp::Node {
     return cost;
   }
 
-  // Cell centres, then the goal itself: the follower reads only its heading.
-  // Empty, with the reason logged if should_log, when there's none.
+  // Empty when there's no path, logging why if should_log.
   std::vector<Point2d> plan_to(const Pose2d& goal, bool should_log = true) {
     if (!grid_) {
       RCLCPP_WARN(get_logger(), "No map yet");
@@ -419,16 +401,12 @@ class PlannerNode : public rclcpp::Node {
     return path;
   }
 
-  // What paths and goals keep clear of wall and unmapped cells' centres: the
-  // robot's radius and the follower's margin. Not half a cell more for where
-  // in its cell a wall lies: that shuts gaps the robot drives through, and the
-  // follower sees the wall itself in the LiDAR. Must stay within the inflation
-  // radius, past which wall_distance_m is infinite.
+  // What paths keep clear of walls. Must stay within the inflation radius, past
+  // which CostGrid::wall_distance_m is infinite.
   double clearance_m() const {
-    return robot_radius_m_ + LocalPlanner::kMarginM;
+    return robot_radius_m_ + LocalPlanner::kMinClearanceM;
   }
 
-  // Logs when there's no map -> base_link transform.
   std::optional<Pose2d> robot_pose() {
     try {
       const auto robot = tf_buffer_.lookupTransform(map_frame_, base_frame_,
@@ -446,12 +424,11 @@ class PlannerNode : public rclcpp::Node {
     return std::hypot(a.x_m - b.x_m, a.y_m - b.y_m);
   }
 
-  // Along the path's last 30 cm.
   static double arriving_yaw_rad(const std::vector<Point2d>& path) {
     const Point2d& end = path.back();
     size_t from = path.size() - 1;
     while (from > 0 && std::hypot(end.x_m - path[from].x_m,
-                                  end.y_m - path[from].y_m) < 0.3) {
+                                  end.y_m - path[from].y_m) < kLastStretchM) {
       --from;
     }
     return std::atan2(end.y_m - path[from].y_m, end.x_m - path[from].x_m);
@@ -466,7 +443,7 @@ class PlannerNode : public rclcpp::Node {
     return length;
   }
 
-  // The points, the last facing the goal's heading; empty stops the robot.
+  // The last point faces the goal's heading; no points stops the robot.
   void publish_path(const std::vector<Point2d>& points) {
     nav_msgs::msg::Path path;
     path.header.frame_id = map_frame_;
@@ -486,8 +463,7 @@ class PlannerNode : public rclcpp::Node {
     path_publisher_->publish(path);
   }
 
-  // Each frontier's cells, blue if the robot can get near it, else grey, and
-  // its goal; and the current goal, as an arrow.
+  // Frontier cells are blue if reachable, else grey; the goal is an arrow.
   void publish_markers(const std::vector<Frontier>& frontiers) {
     visualization_msgs::msg::MarkerArray markers;
     visualization_msgs::msg::Marker clear;
@@ -558,16 +534,13 @@ class PlannerNode : public rclcpp::Node {
   tf2_ros::TransformListener tf_listener_;
   std::string map_frame_;
   GridPlacement placement_{0.0, 0.0, 0.05};
-  std::vector<int8_t>
-      occupancy_;  // the map's, specks filled, the bumper's walls in
-  std::vector<Point2d>
-      bumped_;  // in the map frame, kept unless they shut the way back
+  std::vector<int8_t> occupancy_;     // specks filled, bumper hits as walls
+  std::vector<Point2d> bumper_hits_;  // in the map frame
   std::optional<CostGrid> grid_;
-  std::optional<CostGrid>
-      grid_if_floor_;           // with unmapped space as floor, for frontiers
-  std::optional<Pose2d> goal_;  // until reached, dropped or replaced
-  std::vector<Point2d> path_;   // as last sent, to goal_
-  std::string pico_stop_reason_ = "none";  // none without pico_bridge
+  std::optional<CostGrid> grid_if_floor_;  // unmapped space as floor
+  std::optional<Pose2d> goal_;             // until reached, dropped or replaced
+  std::vector<Point2d> path_;              // as last sent
+  std::string pico_stop_reason_ = kNoStopReason;
   rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr path_publisher_;
   rclcpp::Publisher<visualization_msgs::msg::MarkerArray>::SharedPtr
       frontier_publisher_;

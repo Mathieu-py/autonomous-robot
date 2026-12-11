@@ -11,7 +11,6 @@ struct MotorGains {
   float k_i;  // per revolution of accumulated error
 };
 
-// One value for both moments made the wheels run ahead (PID runs 06-07).
 struct RampedSetpoint {
   float at_last_reading;        // rev/s, middle of the period just measured
   float for_next_period;        // rev/s, middle of the period about to run
@@ -27,12 +26,11 @@ class SetpointRamp {
   // The share of the step to target_rps that one period allows, up to 1.
   float allowed_share(float target_rps, float period_seconds) const;
 
-  // The point that share of the way from the setpoint to target_rps.
   float partway_to(float target_rps, float share) const;
 
   RampedSetpoint advance(float target_rps, float period_seconds);
 
-  // For emergency stops: jumps straight to zero, bypassing the ramp.
+  // Straight to zero, for emergency stops.
   void reset() { setpoint_rps_ = previous_setpoint_rps_ = 0.0f; }
 
  private:

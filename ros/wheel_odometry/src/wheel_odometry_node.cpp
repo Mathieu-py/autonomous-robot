@@ -14,17 +14,17 @@
 #include "wheel_odometry/diff_drive_odometry.hpp"
 
 namespace wheel_odometry {
+namespace {
 
 // As pico_bridge names them, and the URDF.
 constexpr char kLeftJoint[] = "left_wheel_joint";
 constexpr char kRightJoint[] = "right_wheel_joint";
 
-// Never observed on a flat floor: very uncertain, so a fusing filter ignores
-// them.
+// For axes a flat floor can't show: large, so a fusing filter ignores them.
 constexpr double kUnobservedVariance = 1e6;
 
-// Longer silences: the bridge restarted; the Pico's counts may be back at 0.
-constexpr double kNewStreamGapS = 1.0;
+// A longer gap means the bridge restarted, and the counts may be back at 0.
+constexpr double kBridgeRestartGapS = 1.0;
 
 // Rows and columns of an odometry covariance.
 enum class Axis { kX, kY, kZ, kRoll, kPitch, kYaw };
@@ -35,16 +35,18 @@ void set_variance(std::array<double, 36>& covariance, Axis axis,
   covariance[i * 6 + i] = variance;
 }
 
+}  // namespace
+
 class WheelOdometryNode : public rclcpp::Node {
  public:
   WheelOdometryNode()
       : Node("wheel_odometry"),
-        // No defaults: robot_description's config/robot.yaml is the one copy.
+        // No defaults: config/robot.yaml is the one copy.
         geometry_{declare_parameter<double>("wheel_diameter_m"),
                   declare_parameter<double>("wheel_separation_m")},
         odom_frame_(declare_parameter("odom_frame", "odom")),
         base_frame_(declare_parameter("base_frame", "base_link")),
-        // Unmeasured: a dead-reckoned pose's error grows, so fuse the speeds.
+        // A placeholder: fuse the speeds, not the pose.
         pose_variance_(declare_parameter("pose_variance", 1e-3)),
         // Encoder rounding while driving (results/README.md, odometry noise).
         linear_velocity_variance_(
@@ -104,7 +106,7 @@ class WheelOdometryNode : public rclcpp::Node {
       return false;
     }
     const double gap_s = (stamp - *last_stamp_).seconds();
-    return gap_s < 0.0 || gap_s > kNewStreamGapS;
+    return gap_s < 0.0 || gap_s > kBridgeRestartGapS;
   }
 
   void publish(const builtin_interfaces::msg::Time& stamp,

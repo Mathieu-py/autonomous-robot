@@ -2,9 +2,6 @@
 
 #include <algorithm>
 
-// Velocity commands moved toward their target no faster than the acceleration
-// limits. Inside robot.yaml's wheel limits:
-// 0.5 + 4.0 x 0.085 = 0.84 <= 1.05 m/s^2. No ROS.
 namespace robot_nav {
 
 struct Velocity {
@@ -15,17 +12,18 @@ struct Velocity {
 
 class VelocityRamp {
  public:
-  static constexpr double kAccelMps2 = 0.5;
-  static constexpr double kTurnAccelRadps2 = 4.0;
+  // Inside robot.yaml's wheel limit: 0.5 + 4.0 x 0.085 = 0.84 <= 1.05 m/s^2.
+  static constexpr double kMaxAccelMps2 = 0.5;
+  static constexpr double kMaxTurnAccelRadps2 = 4.0;
 
   VelocityRamp() = default;
   explicit VelocityRamp(const Velocity& start) : current_(start) {}
 
   Velocity step_toward(Velocity target, double period_s) {
     current_.speed_mps = moved_toward(current_.speed_mps, target.speed_mps,
-                                      kAccelMps2 * period_s);
+                                      kMaxAccelMps2 * period_s);
     current_.turn_radps = moved_toward(current_.turn_radps, target.turn_radps,
-                                       kTurnAccelRadps2 * period_s);
+                                       kMaxTurnAccelRadps2 * period_s);
     return current_;
   }
 

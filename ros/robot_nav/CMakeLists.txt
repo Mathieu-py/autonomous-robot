@@ -1,8 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 project(robot_nav)
 
-# Optimised unless a build type is given: the Pi runs these, several times
-# slower without it.
+# Optimised by default: several times faster on the Pi.
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
@@ -53,6 +52,7 @@ install(TARGETS planner_node follower_node safety_stop_node
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(geometry_test test/geometry_test.cpp)
   ament_add_gtest(cost_grid_test test/cost_grid_test.cpp)
   ament_add_gtest(a_star_test test/a_star_test.cpp)
   ament_add_gtest(frontiers_test test/frontiers_test.cpp)

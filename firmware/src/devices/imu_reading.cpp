@@ -4,7 +4,7 @@
 
 namespace {
 
-constexpr float kStandardGravity = 9.80665f;
+constexpr float kStandardGravityMps2 = 9.80665f;
 // At setting 0 (±2 g, ±250 °/s); each setting step halves them.
 constexpr float kCountsPerGAtSetting0 = 16384.0f;
 constexpr float kCountsPerDegreePerSAtSetting0 = 131.0f;
@@ -27,7 +27,7 @@ Vector3 vector_at(const ImuBytes& bytes, int offset, float units_per_count) {
 }  // namespace
 
 ImuReading imu_reading_from_bytes(const ImuBytes& bytes) {
-  constexpr float kMps2PerCount = kStandardGravity / kCountsPerG;
+  constexpr float kMps2PerCount = kStandardGravityMps2 / kCountsPerG;
   constexpr float kRadpsPerCount =
       std::numbers::pi_v<float> / 180.0f / kCountsPerDegreePerS;
   // Bytes 6-7 are the temperature, unused.

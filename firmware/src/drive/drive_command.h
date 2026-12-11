@@ -13,7 +13,6 @@ struct DriveCommand {
 
 class DriveCommandReader {
  public:
-  // Faster commands are scaled down to max_rps, both wheels together.
   explicit DriveCommandReader(float max_rps) : max_rps_(max_rps) {}
 
   // Returns the command once c completes a valid line.

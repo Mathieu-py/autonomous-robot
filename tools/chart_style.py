@@ -6,7 +6,7 @@ import matplotlib.pyplot as plt
 
 SURFACE = "#fcfcfb"
 INK = "#0b0b0b"
-INK_2 = "#52514e"
+SECONDARY_INK = "#52514e"
 GRID = "#e4e3df"
 STOP_FILL = "#ecebe7"
 BLUE = "#2a78d6"
@@ -17,7 +17,7 @@ plt.rcParams.update({
     "figure.facecolor": SURFACE,
     "axes.facecolor": SURFACE,
     "axes.edgecolor": GRID,
-    "axes.labelcolor": INK_2,
+    "axes.labelcolor": SECONDARY_INK,
     "axes.titlecolor": INK,
     "axes.spines.top": False,
     "axes.spines.right": False,
@@ -25,15 +25,15 @@ plt.rcParams.update({
     "axes.grid.axis": "y",
     "grid.color": GRID,
     "grid.linewidth": 0.8,
-    "xtick.color": INK_2,
-    "ytick.color": INK_2,
+    "xtick.color": SECONDARY_INK,
+    "ytick.color": SECONDARY_INK,
     "legend.frameon": False,
 })
 
 
 def plot_target(ax, t, values, label):
     """The commanded value, as a dashed step."""
-    ax.step(t, values, where="post", color=INK_2, linewidth=1.5,
+    ax.step(t, values, where="post", color=SECONDARY_INK, linewidth=1.5,
             linestyle=(0, (4, 3)), label=label)
 
 
@@ -41,5 +41,5 @@ def label_events(ax, events, fontsize):
     """Writes each (time, text) sideways from the top of the axes."""
     for x, text in events:
         ax.annotate(text, (x, 1.0), xycoords=("data", "axes fraction"),
-                    xytext=(3, -3), textcoords="offset points", color=INK_2,
+                    xytext=(3, -3), textcoords="offset points", color=SECONDARY_INK,
                     fontsize=fontsize, va="top", rotation=90)

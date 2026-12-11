@@ -1,6 +1,5 @@
-// /odom's speeds and /imu/data_raw's turn rate into /ekf/odom and the
-// odom -> base_link transform, with the gyro's estimated zero offset on
-// /ekf/gyro_bias. Logs wheel slip and time jumps.
+// Fuses /odom and /imu/data_raw into /ekf/odom and the odom -> base_link
+// transform.
 
 #include <cmath>
 #include <memory>
@@ -60,7 +59,7 @@ class EkfNode : public rclcpp::Node {
   // Readings wait for both sensors; this long if one goes quiet.
   static constexpr double kReorderDelayS = 0.03;
   // Further back than this is a replay restarting or the clock stepping back.
-  static constexpr double kTimeJumpS = 1.0;
+  static constexpr double kTimeResetThresholdS = 1.0;
 
   struct StampedWheels {
     builtin_interfaces::msg::Time stamp;
@@ -81,7 +80,7 @@ class EkfNode : public rclcpp::Node {
   void queue(const builtin_interfaces::msg::Time& stamp,
              const Reading& reading) {
     const double t_s = rclcpp::Time(stamp).seconds();
-    if (t_s < readings_.newest_s() - kTimeJumpS) {
+    if (t_s < readings_.newest_s() - kTimeResetThresholdS) {
       RCLCPP_WARN(get_logger(), "Time went back %.1f s: restarting the EKF",
                   readings_.newest_s() - t_s);
       ekf_.restart();
@@ -110,7 +109,6 @@ class EkfNode : public rclcpp::Node {
     publish(stamped.stamp);
   }
 
-  // Once per wheel reading, 50 Hz.
   void publish(const builtin_interfaces::msg::Time& stamp) {
     const Ekf::Vector& s = ekf_.state();
     const Ekf::Matrix& p = ekf_.covariance();
@@ -124,7 +122,7 @@ class EkfNode : public rclcpp::Node {
     estimate.pose.pose.orientation.z = std::sin(s(Ekf::kYaw) / 2.0);
     estimate.pose.pose.orientation.w = std::cos(s(Ekf::kYaw) / 2.0);
     estimate.twist.twist.linear.x = s(Ekf::kSpeed);
-    estimate.twist.twist.angular.z = s(Ekf::kTurn);
+    estimate.twist.twist.angular.z = s(Ekf::kTurnRate);
 
     auto& pose = estimate.pose.covariance;
     pose[kXX] = p(Ekf::kX, Ekf::kX);
@@ -136,8 +134,8 @@ class EkfNode : public rclcpp::Node {
     auto& twist = estimate.twist.covariance;
     twist[kXX] = p(Ekf::kSpeed, Ekf::kSpeed);
     twist[kYY] = p(Ekf::kSpeed, Ekf::kSpeed);  // sideways speed, always 0
-    twist[kXYaw] = twist[kYawX] = p(Ekf::kSpeed, Ekf::kTurn);
-    twist[kYawYaw] = p(Ekf::kTurn, Ekf::kTurn);
+    twist[kXYaw] = twist[kYawX] = p(Ekf::kSpeed, Ekf::kTurnRate);
+    twist[kYawYaw] = p(Ekf::kTurnRate, Ekf::kTurnRate);
     for (const size_t i : {kZZ, kRollRoll, kPitchPitch}) {
       pose[i] = twist[i] = kUnobservedVariance;
     }

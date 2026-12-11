@@ -32,7 +32,7 @@ TEST(CostGrid, CostsMoreNearerAWall) {
   }
   const CostGrid grid = grid_from(rows);
   EXPECT_GT(grid.cost_per_m({3, 1}), grid.cost_per_m({5, 1}));  // 0.15, 0.25 m
-  EXPECT_LT(grid.cost_per_m({3, 1}), 1.0 + CostGrid::kWallPenalty);
+  EXPECT_LT(grid.cost_per_m({3, 1}), 1.0 + CostGrid::kMaxWallPenalty);
   EXPECT_GT(grid.cost_per_m({5, 1}), 1.0);
   EXPECT_DOUBLE_EQ(grid.cost_per_m({8, 1}), 1.0);  // 0.40 m: open space
 }

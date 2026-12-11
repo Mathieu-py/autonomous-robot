@@ -4,7 +4,7 @@
 
 namespace pico_bridge {
 
-// A raw, non-blocking serial port (the Pico's USB serial, /dev/ttyACM*).
+// A raw, non-blocking serial port.
 class SerialPort {
  public:
   explicit SerialPort(const std::string& path);  // throws on failure
@@ -12,7 +12,7 @@ class SerialPort {
   SerialPort(const SerialPort&) = delete;
   SerialPort& operator=(const SerialPort&) = delete;
 
-  // Both throw once the link is lost, e.g. the Pico unplugged or reset.
+  // Both throw once the link is lost.
   void write_text(const std::string& text);
   void read_available(std::string& buffer);  // appends what has arrived
 

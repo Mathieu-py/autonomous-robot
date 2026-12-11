@@ -11,7 +11,6 @@ namespace {
 
 constexpr float kMaxRps = 2.5f;
 
-// Feeds a whole string; returns the last command it completed.
 std::optional<DriveCommand> feed_all(DriveCommandReader& reader,
                                      const std::string& text) {
   std::optional<DriveCommand> last;

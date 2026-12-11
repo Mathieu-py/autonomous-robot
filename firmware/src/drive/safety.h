@@ -1,7 +1,5 @@
 #pragma once
 
-// Conditions that stop the motors.
-
 enum class StopReason {
   kNone,
   kBumper,

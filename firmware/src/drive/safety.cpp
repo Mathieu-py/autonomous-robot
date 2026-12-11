@@ -9,7 +9,7 @@ constexpr float kRecoveredBatteryVolts = 11.0f;
 // Below this there's no battery (Pi on its own supply): don't shut it down.
 constexpr float kNoBatteryVolts = 6.0f;
 // Plugging a battery in or out crosses the shutdown band for ~1 s.
-constexpr float kPiShutdownSeconds = 3.0f;
+constexpr float kPiShutdownDelaySeconds = 3.0f;
 
 // Averages out the dip when the motors start.
 constexpr float kBatteryFilterSeconds = 1.0f;
@@ -61,7 +61,7 @@ bool SafetyMonitor::allows_backing_away() const {
 }
 
 bool SafetyMonitor::should_pi_shut_down() const {
-  return critically_low_timer_.has_held_for(kPiShutdownSeconds);
+  return critically_low_timer_.has_held_for(kPiShutdownDelaySeconds);
 }
 
 void SafetyMonitor::filter_battery(float battery_volts, float period_seconds) {

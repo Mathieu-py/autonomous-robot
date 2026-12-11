@@ -21,20 +21,18 @@ class Wheel {
         ramp_(config.max_accel_rps2),
         controller_(config.gains, config.max_power) {}
 
-  // Speed from the encoder count, averaged over the period.
   void measure(int32_t count, float period_seconds);
 
-  // The share of the step to target_rps that this period's ramp allows.
   float allowed_share(float target_rps, float period_seconds) const {
     return ramp_.allowed_share(target_rps, period_seconds);
   }
 
-  // Ramps share of the way; returns the setpoint the last reading meets.
+  // Returns the setpoint to compare the last reading with.
   float follow(float target_rps, float share, float period_seconds);
 
   void set_power(float power) { state_.power = power; }
 
-  // Stops at once, bypassing the ramp, and forgets past error.
+  // Bypasses the ramp.
   void stop();
 
   // Power far from what its speed needs, either way: high motor current.

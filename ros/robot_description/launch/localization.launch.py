@@ -1,5 +1,4 @@
-"""SLAM Toolbox localizing on a saved pose graph, with our frames and the
-LiDAR's range from config/localization.yaml. Start robot.launch.py (or its
+"""SLAM Toolbox localizing on a saved pose graph. Start robot.launch.py (or its
 service) first, and not alongside slam.launch.py: both publish map -> odom."""
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription

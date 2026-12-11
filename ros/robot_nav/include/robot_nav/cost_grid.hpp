@@ -1,14 +1,14 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <limits>
 #include <vector>
 
-// Each map cell's cost per metre driven through it: none can be entered within
-// the robot's radius of a wall or unmapped cell, and those nearer one than the
-// inflation radius cost more, so paths keep clear of walls. No ROS.
+// Each map cell's cost per metre. Cells within the robot's radius of a wall or
+// unmapped cell are impassable; those within the inflation radius cost more.
 namespace robot_nav {
 
 struct Cell {
@@ -17,12 +17,17 @@ struct Cell {
   bool operator==(const Cell&) const = default;
 };
 
+inline constexpr std::array<Cell, 4> kStraightNeighbourSteps{
+    {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}};
+inline constexpr std::array<Cell, 8> kNeighbourSteps{
+    {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}}};
+
 class CostGrid {
  public:
-  // Right at the robot's radius from a wall, a cell costs 1 + this per metre.
-  static constexpr double kWallPenalty = 4.0;
-  // As map_server's occupied_thresh: at or above, a wall.
-  static constexpr int kWallPercent = 65;
+  // The extra cost at the robot's radius from a wall; open space costs 1.
+  static constexpr double kMaxWallPenalty = 4.0;
+  // As map_server's occupied_thresh.
+  static constexpr int kWallOccupancyPercent = 65;
 
   // occupancy as nav_msgs/OccupancyGrid's data: rows from the bottom, -1 for
   // unmapped, else percent occupied.
@@ -64,19 +69,17 @@ class CostGrid {
     return wall_distance_m_[index(cell)];
   }
 
-  // 1 in open space, rising to 1 + kWallPenalty at the robot's radius.
   double cost_per_m(Cell cell) const {
     const double closeness = (inflation_radius_m_ - wall_distance_m(cell)) /
                              (inflation_radius_m_ - robot_radius_m_);
-    return 1.0 + kWallPenalty * std::clamp(closeness, 0.0, 1.0);
+    return 1.0 + kMaxWallPenalty * std::clamp(closeness, 0.0, 1.0);
   }
 
  private:
   static bool is_wall_or_unmapped(int8_t occupancy) {
-    return occupancy < 0 || occupancy >= kWallPercent;
+    return occupancy < 0 || occupancy >= kWallOccupancyPercent;
   }
 
-  // Cells within the inflation radius of this wall get their distance to it.
   void spread_wall_distance(Cell wall) {
     const int reach =
         static_cast<int>(std::ceil(inflation_radius_m_ / resolution_m_));
@@ -98,7 +101,7 @@ class CostGrid {
   double resolution_m_;
   double robot_radius_m_;
   double inflation_radius_m_;
-  std::vector<double> wall_distance_m_;  // to the nearest wall or unmapped cell
+  std::vector<double> wall_distance_m_;
 };
 
 }  // namespace robot_nav

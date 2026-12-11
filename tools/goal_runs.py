@@ -1,12 +1,8 @@
-"""Drive to a list of goals on the map, one after another, and measure each run
-by the robot's map pose (map -> base_link): time, path length, success.
+"""Drive to a list of goals on the map and measure each run: time, path length,
+success. Works with both Nav2 and our own stack.
 
-Sends each goal on /goal_pose, which RViz's "2D Goal Pose" uses, so it measures
-Nav2 and our own planner and follower alike; it waits for a stack to listen
-there, as a goal sent sooner is lost. A goal counts as reached once the
-robot stands still within ARRIVED_M of it; one that takes longer than
-TIMEOUT_S fails and is stopped. Ctrl+C stops it too, with a goal where the
-robot stands.
+A goal counts as reached once the robot stands still within ARRIVAL_DISTANCE_M
+of it; after GOAL_TIMEOUT_S it fails and is stopped.
 
 Usage (ROS 2 sourced; localization and a navigation stack running), on the Pi:
   python3 tools/goal_runs.py <goals.csv> <results.csv>
@@ -20,16 +16,17 @@ import time
 
 from odom_drive import yaw_from_quaternion
 
-ARRIVED_M = 0.10  # past Nav2's 0.05 m goal tolerance
-STILL_M = 0.005  # moved less than this, and turned less than STILL_RAD, ...
-STILL_RAD = math.radians(1.0)
-STILL_S = 1.0  # ... over this long: stopped
-TIMEOUT_S = 90.0
-PAUSE_S = 2.0  # between goals
+ARRIVAL_DISTANCE_M = 0.10  # past Nav2's 0.05 m goal tolerance
+# Still: moved and turned less than these for this long.
+STILL_DISTANCE_M = 0.005
+STILL_ANGLE_RAD = math.radians(1.0)
+STILL_TIME_S = 1.0
+GOAL_TIMEOUT_S = 90.0
+PAUSE_BETWEEN_GOALS_S = 2.0
 POSE_PERIOD_S = 0.05
 MAP_FRAME = "map"
 BASE_FRAME = "base_link"
-# Their /goal_pose subscriptions: our planner's, Nav2's.
+# The nodes that take /goal_pose: our planner's and Nav2's.
 GOAL_LISTENERS = {"planner", "bt_navigator"}
 
 
@@ -52,19 +49,18 @@ class RunTracker:
         return math.hypot(x - self.goal[0], y - self.goal[1])
 
     def is_still(self):
-        """Neither moved nor turned over the last STILL_S: a robot turning on
-        the spot to the goal's heading isn't done."""
+        """A robot turning on the spot to the goal's heading isn't still."""
         t_now = self.poses[-1][0]
-        if t_now - self.poses[0][0] < STILL_S:
+        if t_now - self.poses[0][0] < STILL_TIME_S:
             return False
-        recent = [p for p in self.poses if p[0] >= t_now - STILL_S]
+        recent = [p for p in self.poses if p[0] >= t_now - STILL_TIME_S]
         _, x, y, yaw = self.poses[-1]
-        return all(math.hypot(x - px, y - py) < STILL_M and
-                   abs(math.remainder(yaw - pyaw, 2 * math.pi)) < STILL_RAD
+        return all(math.hypot(x - px, y - py) < STILL_DISTANCE_M and
+                   abs(math.remainder(yaw - pyaw, 2 * math.pi)) < STILL_ANGLE_RAD
                    for _, px, py, pyaw in recent)
 
     def has_arrived(self):
-        return self.distance_to_goal() < ARRIVED_M and self.is_still()
+        return self.distance_to_goal() < ARRIVAL_DISTANCE_M and self.is_still()
 
 
 def read_goals(path):
@@ -75,9 +71,7 @@ def read_goals(path):
 
 
 def is_stack_listening(subscriber_nodes, matched_count):
-    """A navigation stack subscribes to /goal_pose, and the publisher has
-    matched every subscriber seen, a recorder say: a goal sent sooner is
-    lost."""
+    """A goal sent before the publisher has matched every subscriber is lost."""
     return (bool(GOAL_LISTENERS & set(subscriber_nodes))
             and matched_count >= len(subscriber_nodes))
 
@@ -178,30 +172,30 @@ def main():
         spin_for(0.5)  # to send it before exiting
 
     def run_to(x, y, yaw):
-        """Drives to one goal from where the robot stands; returns its tracker
-        and arrival time, or None once stopped after TIMEOUT_S."""
+        """Drives to one goal; returns its tracker and arrival time, or None once
+        stopped after GOAL_TIMEOUT_S."""
         tracker = RunTracker(x, y)
         wait_for_stack()
         start_pose = wait_for_pose()
         start_s = time.monotonic()
         tracker.feed(start_s, *start_pose)
         send_goal(x, y, yaw)
-        while time.monotonic() - start_s < TIMEOUT_S:
+        while time.monotonic() - start_s < GOAL_TIMEOUT_S:
             spin_for(POSE_PERIOD_S)
             pose = read_pose()
             if pose is None:
                 continue
             tracker.feed(time.monotonic(), *pose)
             if tracker.has_arrived():
-                return tracker, time.monotonic() - STILL_S - start_s
-        print(f"Not reached in {TIMEOUT_S:.0f} s: stopping.")
+                return tracker, time.monotonic() - STILL_TIME_S - start_s
+        print(f"Not reached in {GOAL_TIMEOUT_S:.0f} s: stopping.")
         stop_where_it_stands()
         return tracker, None
 
     rows = []
     try:
         for name, x, y, yaw in goals:
-            spin_for(PAUSE_S)
+            spin_for(PAUSE_BETWEEN_GOALS_S)
             tracker, arrival_s = run_to(x, y, yaw)
             row = result_row(name, yaw, tracker, arrival_s)
             rows.append(row)

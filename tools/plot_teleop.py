@@ -14,17 +14,14 @@ clock steps back about a second every 30 s.
 """
 import csv
 import math
-import pathlib
 import sys
 
 import matplotlib.pyplot as plt
-import yaml
 
 from bag_reader import bag_messages
-from chart_style import BLUE, INK, INK_2, ORANGE, label_events, plot_target
+from chart_style import BLUE, INK, SECONDARY_INK, ORANGE, label_events, plot_target
+from robot_settings import robot_settings
 
-ROBOT_YAML = (pathlib.Path(__file__).resolve().parent.parent
-              / "ros/robot_description/config/robot.yaml")
 CMD_VEL_TIMEOUT_S = 1.0  # pico_bridge's cmd_vel_timeout_s
 STATUS_PERIOD_S = 0.02
 RADIANS_PER_REV = 2 * math.pi
@@ -94,7 +91,7 @@ def plot(png_path, title, rows, logs):
     ax_battery.set_xlabel("Time from the first wheel reading (s)")
     for ax in (ax_left, ax_right, ax_battery):
         for log_t, _ in logs:
-            ax.axvline(log_t, color=INK_2, linewidth=0.8,
+            ax.axvline(log_t, color=SECONDARY_INK, linewidth=0.8,
                        linestyle=(0, (1, 2)))
     label_events(ax_left, logs, fontsize=7)
     ax_left.set_title(title, loc="left", fontsize=12, pad=10)
@@ -108,8 +105,7 @@ def main():
     if len(sys.argv) == 7:
         wheel_diameter_m, wheel_separation_m = map(float, sys.argv[5:7])
     else:
-        robot_yaml = yaml.safe_load(ROBOT_YAML.read_text())
-        drive = robot_yaml["/**"]["ros__parameters"]
+        drive = robot_settings()
         wheel_diameter_m = drive["wheel_diameter_m"]
         wheel_separation_m = drive["wheel_separation_m"]
     metres_per_rev = math.pi * wheel_diameter_m

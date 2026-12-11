@@ -16,9 +16,9 @@ from bag_reader import bag_messages, header_stamp_s
 from odom_drive import yaw_from_quaternion
 from spans import on_spans
 
-MOVING_MPS = 0.05
-TURNING_RADPS = 0.25
-STILL_S = 30.0  # untouched at the start of the recording
+MIN_STRAIGHT_MPS = 0.05
+MIN_SPIN_RADPS = 0.25
+INITIAL_STILL_S = 30.0  # untouched at the start of the recording
 SPEEDING_UP_S = 1.0  # at the start of each run
 STOPPING_S = 0.5  # slowing down at the end of each run
 MIN_RUN_S = 5.0  # longer than a square's 90 deg turn, about 3 s
@@ -69,13 +69,13 @@ def main():
     imu_t, gyro_z = imu[:, 0] - t0, imu[:, 1]
     gyro_at_odom = np.interp(t, imu_t, gyro_z)
 
-    is_straight = np.abs(speed_mps) > MOVING_MPS
-    is_spin = np.abs(turn_radps) > TURNING_RADPS
+    is_straight = np.abs(speed_mps) > MIN_STRAIGHT_MPS
+    is_spin = np.abs(turn_radps) > MIN_SPIN_RADPS
     straights = long_runs(t, is_straight)
     spins = long_runs(t, is_spin)
-    is_still = imu_t < STILL_S
+    is_still = imu_t < INITIAL_STILL_S
 
-    print(f"Still for {STILL_S:.0f} s, {len(straights)} straight runs, "
+    print(f"Still for {INITIAL_STILL_S:.0f} s, {len(straights)} straight runs, "
           f"{len(spins)} spins")
     print("Still:")
     report("gyro z", gyro_z[is_still], "rad/s")

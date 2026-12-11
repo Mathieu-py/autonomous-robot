@@ -1,7 +1,6 @@
 #pragma once
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -12,13 +11,11 @@
 #include "robot_nav/cost_grid.hpp"
 #include "robot_nav/geometry.hpp"
 
-// Frontiers: where the mapped floor meets unmapped space, in clusters, each
-// with the cheapest place the robot can reach to see past it from, if it could
-// drive on through it. No ROS.
+// Frontiers: clusters of mapped floor cells that meet unmapped space.
 namespace robot_nav {
 
-// Where a grid lies on the floor: unrotated, as SLAM Toolbox and map_server
-// give it, with its first cell's corner on the origin.
+// Where an unrotated grid lies on the floor; the origin is its first cell's
+// corner.
 struct GridPlacement {
   double origin_x_m;
   double origin_y_m;
@@ -38,25 +35,24 @@ struct GridPlacement {
 
 struct Frontier {
   std::vector<Point2d> points;  // its cells' centres
-  // Where to see past it from; none when the robot can't get there, or on
-  // through it.
+  // Where to see past it from; none if the robot can't get there or drive on
+  // through.
   std::optional<Point2d> goal;
   double cost = std::numeric_limits<double>::infinity();  // A*'s, to the goal
 };
 
 // Smaller clusters are mostly the ragged edges of walls.
 inline constexpr int kMinFrontierCells = 6;
-// The robot sees past a frontier from this near it.
-inline constexpr double kSeeFromM = 0.5;
-// SLAM's rays leave unmapped specks in open floor, each of which CostGrid
-// would make an impassable disc the robot's size: an unmapped cell with at
-// least this many free cells of its 8 neighbours counts as free.
-inline constexpr int kSpeckFreeNeighbours = 5;
+// How near the robot must get to see past a frontier.
+inline constexpr double kFrontierViewDistanceM = 0.5;
+// An unmapped cell with this many free neighbours is a speck the LiDAR's rays
+// missed, and counts as free.
+inline constexpr int kSpeckMinFreeNeighbours = 5;
 
 // As nav_msgs/OccupancyGrid's data.
 inline bool is_unmapped(int8_t occupancy) { return occupancy < 0; }
 inline bool is_free(int8_t occupancy) {
-  return occupancy >= 0 && occupancy < CostGrid::kWallPercent;
+  return occupancy >= 0 && occupancy < CostGrid::kWallOccupancyPercent;
 }
 
 inline std::vector<int8_t> with_specks_filled(
@@ -78,7 +74,7 @@ inline std::vector<int8_t> with_specks_filled(
           }
         }
       }
-      if (free_neighbours >= kSpeckFreeNeighbours) {
+      if (free_neighbours >= kSpeckMinFreeNeighbours) {
         filled[row * width + col] = 0;
       }
     }
@@ -86,9 +82,7 @@ inline std::vector<int8_t> with_specks_filled(
   return filled;
 }
 
-// The cells under points made walls: where the bumper hit something the
-// LiDAR can't see, such as a ledge below its plane. Points off the grid are
-// left out.
+// Walls where the bumper hit something the LiDAR can't see.
 inline std::vector<int8_t> with_walls_at(const std::vector<int8_t>& occupancy,
                                          int width, int height,
                                          const GridPlacement& placement,
@@ -104,7 +98,6 @@ inline std::vector<int8_t> with_walls_at(const std::vector<int8_t>& occupancy,
   return walled;
 }
 
-// With unmapped space taken as floor: what the robot could drive on, if it is.
 inline std::vector<int8_t> with_unmapped_as_floor(
     const std::vector<int8_t>& occupancy) {
   std::vector<int8_t> floor = occupancy;
@@ -114,18 +107,13 @@ inline std::vector<int8_t> with_unmapped_as_floor(
 
 namespace detail {
 
-constexpr std::array<Cell, 4> kStraightSteps{
-    {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}};
-constexpr std::array<Cell, 8> kAllSteps{
-    {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}}};
-
 // A free cell beside an unmapped one, or the map's edge.
 inline bool is_frontier(const std::vector<int8_t>& occupancy,
                         const CostGrid& grid, Cell cell) {
   if (!is_free(occupancy[grid.index(cell)])) {
     return false;
   }
-  for (const Cell step : kStraightSteps) {
+  for (const Cell step : kStraightNeighbourSteps) {
     const Cell next{cell.col + step.col, cell.row + step.row};
     if (!grid.contains(next) || is_unmapped(occupancy[grid.index(next)])) {
       return true;
@@ -141,7 +129,7 @@ inline std::vector<Cell> cluster_from(const std::vector<int8_t>& occupancy,
   std::vector<Cell> cluster{seed};
   is_clustered[grid.index(seed)] = true;
   for (size_t i = 0; i < cluster.size(); ++i) {
-    for (const Cell step : kAllSteps) {
+    for (const Cell step : kNeighbourSteps) {
       const Cell next{cluster[i].col + step.col, cluster[i].row + step.row};
       if (grid.contains(next) && !is_clustered[grid.index(next)] &&
           is_frontier(occupancy, grid, next)) {
@@ -181,15 +169,9 @@ inline bool is_near_any(const Point2d& point,
 
 }  // namespace detail
 
-// Free cells beside unmapped ones, in 8-connected clusters of at least
-// kMinFrontierCells, each with its goal: of the passable cells within
-// kSeeFromM that the robot could drive straight into it from, the one costs
-// (AStar::costs_from the robot) puts cheapest, but none within avoid_m of a
-// place in avoid, where the robot has been and still not seen past it. Where
-// it couldn't drive in, there's only furniture a few rays got into, or the
-// view through a gap, and it would go all round the outside of either.
-// occupancy as grid was built from, specks filled; grid_if_floor built
-// with_unmapped_as_floor.
+// Each frontier's goal is the cheapest cell within kFrontierViewDistanceM that
+// the robot could drive straight into it from, and none within avoid_m of the
+// avoid points. occupancy must have its specks filled.
 inline std::vector<Frontier> find_frontiers(
     const std::vector<int8_t>& occupancy, const CostGrid& grid,
     const CostGrid& grid_if_floor, const std::vector<double>& costs,
@@ -197,8 +179,8 @@ inline std::vector<Frontier> find_frontiers(
     double avoid_m = 0.0) {
   std::vector<Frontier> frontiers;
   std::vector<bool> is_clustered(occupancy.size(), false);
-  const int reach =
-      static_cast<int>(std::floor(kSeeFromM / grid.resolution_m()));
+  const int reach = static_cast<int>(
+      std::floor(kFrontierViewDistanceM / grid.resolution_m()));
   for (int i = 0; i < grid.width() * grid.height(); ++i) {
     const Cell seed = grid.cell(i);
     if (is_clustered[i] || !detail::is_frontier(occupancy, grid, seed)) {
@@ -217,7 +199,8 @@ inline std::vector<Frontier> find_frontiers(
         for (int d_col = -reach; d_col <= reach; ++d_col) {
           const Cell near{cell.col + d_col, cell.row + d_row};
           if (!grid.contains(near) ||
-              std::hypot(d_col, d_row) * grid.resolution_m() > kSeeFromM) {
+              std::hypot(d_col, d_row) * grid.resolution_m() >
+                  kFrontierViewDistanceM) {
             continue;
           }
           if (grid.is_passable(near) &&

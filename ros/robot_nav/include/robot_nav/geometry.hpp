@@ -1,8 +1,8 @@
 #pragma once
 
 #include <cmath>
+#include <numbers>
 
-// Positions and poses on the floor, in metres. No ROS.
 namespace robot_nav {
 
 struct Point2d {
@@ -16,8 +16,17 @@ struct Pose2d {
   double yaw_rad;
 };
 
-// A ray's end in base_link, from the LiDAR's pose on the robot and the ray's
-// angle in the LiDAR's frame.
+// Goals this near, facing this nearly the same way, are the same one.
+inline constexpr double kSameGoalDistanceM = 0.02;
+inline constexpr double kSameGoalAngleRad = 0.02;
+
+inline bool is_same_goal(const Pose2d& a, const Pose2d& b) {
+  return std::hypot(a.x_m - b.x_m, a.y_m - b.y_m) < kSameGoalDistanceM &&
+         std::abs(std::remainder(a.yaw_rad - b.yaw_rad,
+                                 2.0 * std::numbers::pi)) < kSameGoalAngleRad;
+}
+
+// A LiDAR ray's end in base_link; angle_rad is in the LiDAR's frame.
 inline Point2d point_in_base(const Pose2d& laser, double range_m,
                              double angle_rad) {
   const double base_angle_rad = laser.yaw_rad + angle_rad;
@@ -25,7 +34,7 @@ inline Point2d point_in_base(const Pose2d& laser, double range_m,
           laser.y_m + range_m * std::sin(base_angle_rad)};
 }
 
-// A point in the frame of a pose: x ahead of it, y to its left.
+// x ahead of the pose, y to its left.
 inline Point2d point_relative_to(const Pose2d& pose, const Point2d& point) {
   const double dx = point.x_m - pose.x_m;
   const double dy = point.y_m - pose.y_m;
@@ -33,7 +42,7 @@ inline Point2d point_relative_to(const Pose2d& pose, const Point2d& point) {
           -dx * std::sin(pose.yaw_rad) + dy * std::cos(pose.yaw_rad)};
 }
 
-// The other way: a point given relative to a pose, in the pose's frame.
+// The inverse of point_relative_to.
 inline Point2d point_from(const Pose2d& pose, const Point2d& relative) {
   return {pose.x_m + relative.x_m * std::cos(pose.yaw_rad) -
               relative.y_m * std::sin(pose.yaw_rad),

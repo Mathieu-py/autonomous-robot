@@ -9,14 +9,14 @@ namespace {
 constexpr float kTestTargetRps = 1.0f;
 constexpr uint32_t kIdleStatusIntervalMs = 200;
 
-// PID step test, in rev/s: forward, stop, then backward.
+// In rev/s.
 constexpr Phase kSpeedTestPhases[] = {
     {kTestTargetRps, kTestTargetRps, 3000},
     {0.0f, 0.0f, 1000},
     {-kTestTargetRps, -kTestTargetRps, 3000},
 };
 
-// Safety test, in rev/s: 8 s on, 2 s off, six times, so each stop can clear.
+// In rev/s. The wheels rest between runs so that a stop can clear.
 constexpr auto kSafetyTestPhases = [] {
   std::array<Phase, 12> phases{};
   for (size_t i = 0; i < phases.size(); i += 2) {
@@ -38,7 +38,7 @@ constexpr Phase kSysIdPhases[] = {
     {0.0f, 0.0f, 2000},    // 7: rest
 };
 
-// What each motor test runs and logs; print_row matches csv_header.
+// print_row's columns match csv_header.
 struct TestSpec {
   std::span<const Phase> phases = {};
   bool is_open_loop_power = false;

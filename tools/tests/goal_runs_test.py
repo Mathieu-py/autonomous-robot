@@ -2,7 +2,7 @@ import math
 
 import pytest
 
-from goal_runs import (STILL_S, RunTracker, is_stack_listening, read_goals,
+from goal_runs import (STILL_TIME_S, RunTracker, is_stack_listening, read_goals,
                        result_row, yaw_error_deg)
 
 
@@ -20,7 +20,7 @@ def test_path_length_adds_up_each_step():
 
 def test_arrives_once_still_near_the_goal():
     tracker = RunTracker(1.0, 0.0)
-    still = int(STILL_S / 0.05) + 1
+    still = int(STILL_TIME_S / 0.05) + 1
     drive(tracker, [(0.5, 0.0), (0.9, 0.0)] + [(0.95, 0.0)] * still)
     assert tracker.has_arrived()
 

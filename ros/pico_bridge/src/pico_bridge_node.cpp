@@ -30,9 +30,12 @@ using SteadyClock = std::chrono::steady_clock;
 
 constexpr double kRadiansPerRev = 2.0 * std::numbers::pi;
 constexpr double kDegreesPerRadian = 180.0 / std::numbers::pi;
+constexpr auto kCommandPeriod = std::chrono::milliseconds(20);  // the Pico's
+// Lines are stamped on reading, so up to this late.
+constexpr auto kReadPeriod = std::chrono::milliseconds(2);
 constexpr size_t kGyroBiasWindowSize = 50;          // 1 s at 50 Hz
 constexpr double kGyroBiasMaxSpreadRadps = 0.0105;  // 0.6 deg/s; still: 0.3
-constexpr auto kImuSilence = std::chrono::seconds(1);
+constexpr auto kImuSilenceBeforeWarning = std::chrono::seconds(1);
 constexpr int kStatusLinesBeforeWarning = 100;  // 2 s
 
 SteadyClock::duration steady_duration(double seconds) {
@@ -47,7 +50,7 @@ class PicoBridgeNode : public rclcpp::Node {
   PicoBridgeNode()
       : Node("pico_bridge"),
         port_path_(declare_parameter("port", "/dev/pico")),
-        // No defaults: robot_description's config/robot.yaml is the one copy.
+        // No defaults: config/robot.yaml is the one copy.
         geometry_{declare_parameter<double>("wheel_diameter_m"),
                   declare_parameter<double>("wheel_separation_m")},
         motor_mapping_{
@@ -59,10 +62,9 @@ class PicoBridgeNode : public rclcpp::Node {
         latest_cmd_vel_(
             steady_duration(declare_parameter("cmd_vel_timeout_s", 1.0))),
         imu_frame_id_(declare_parameter("imu_frame_id", "imu_link")),
-        // Gyro while driving at the old 44 Hz filter: replays did worse with
-        // the 10 Hz filter's lower value (docs/milestone-2.md).
+        // Measured while driving (docs/milestone-2.md).
         gyro_variance_(declare_parameter("gyro_variance", 4.1e-4)),
-        // Still, largest axis in results/imu/2026-11-23-run01-still-172s.csv.
+        // Measured still, in results/imu/2026-11-23-run01-still-172s.csv.
         accel_variance_(declare_parameter("accel_variance", 5.3e-4)),
         serial_(port_path_),
         gyro_bias_(kGyroBiasWindowSize, kGyroBiasMaxSpreadRadps),
@@ -83,12 +85,9 @@ class PicoBridgeNode : public rclcpp::Node {
     // Latched, so a late subscriber still learns why the motors stopped.
     stop_reason_publisher_ = create_publisher<std_msgs::msg::String>(
         "pico/stop_reason", rclcpp::QoS(1).transient_local());
-    // Commands at the Pico's 50 Hz; lines read often, so each is stamped
-    // within about 2 ms of arriving.
-    command_timer_ = create_wall_timer(std::chrono::milliseconds(20),
-                                       [this] { send_command(); });
-    read_timer_ = create_wall_timer(std::chrono::milliseconds(2),
-                                    [this] { read_lines(); });
+    command_timer_ =
+        create_wall_timer(kCommandPeriod, [this] { send_command(); });
+    read_timer_ = create_wall_timer(kReadPeriod, [this] { read_lines(); });
     RCLCPP_INFO(get_logger(), "Connected to the Pico on %s",
                 port_path_.c_str());
   }
@@ -126,7 +125,6 @@ class PicoBridgeNode : public rclcpp::Node {
     warn_once_if_imu_silent();
   }
 
-  // Publishes once the gyro offset is measured: keep the robot still at start.
   void handle_imu(const ImuSample& sample) {
     last_imu_arrival_ = SteadyClock::now();
     if (is_imu_silent_) {
@@ -178,7 +176,7 @@ class PicoBridgeNode : public rclcpp::Node {
     imu_publisher_->publish(imu);
   }
 
-  // Firmware from before 29 November doesn't announce itself.
+  // Older firmware doesn't announce itself.
   void warn_once_if_firmware_unannounced() {
     if (has_firmware_line_ || ++status_lines_ != kStatusLinesBeforeWarning) {
       return;
@@ -189,7 +187,7 @@ class PicoBridgeNode : public rclcpp::Node {
 
   void warn_once_if_imu_silent() {
     if (is_imu_silent_ ||
-        SteadyClock::now() - last_imu_arrival_ <= kImuSilence) {
+        SteadyClock::now() - last_imu_arrival_ <= kImuSilenceBeforeWarning) {
       return;
     }
     is_imu_silent_ = true;
@@ -203,7 +201,7 @@ class PicoBridgeNode : public rclcpp::Node {
     is_powering_off_ = true;
     RCLCPP_FATAL(get_logger(), "Pico: %s. Powering off the Pi",
                  request.c_str());
-    // -n: fail rather than wait for a password nobody will type.
+    // -n: fail instead of prompting for a password.
     const int status = std::system("sudo -n /usr/bin/systemctl poweroff");
     if (status != 0) {
       const int exit_code = WIFEXITED(status) ? WEXITSTATUS(status) : status;
@@ -221,8 +219,8 @@ class PicoBridgeNode : public rclcpp::Node {
     return format_command(motors.first, motors.second);
   }
 
-  // On a mismatch the Pico's lines would be misread: stop driving, but keep
-  // acting on SHUTDOWN, whose format never changes.
+  // On a mismatch, stops driving but still obeys SHUTDOWN, whose format is
+  // fixed.
   void check_firmware(int protocol, const std::string& line) {
     if (has_firmware_line_) {
       return;
@@ -278,7 +276,6 @@ class PicoBridgeNode : public rclcpp::Node {
     battery_publisher_->publish(battery);
   }
 
-  // Logs and publishes the stop reason when it changes, and at the start.
   void handle_stop_reason(const std::string& stop_reason) {
     if (stop_reason == last_stop_reason_) {
       return;
@@ -333,8 +330,7 @@ int main(int argc, char** argv) {
   try {
     rclcpp::spin(std::make_shared<pico_bridge::PicoBridgeNode>());
   } catch (const std::exception& error) {
-    // No Pico at boot, or the link lost: a reconnected Pico is a new device,
-    // so exit and let systemd start us again.
+    // A reconnected Pico is a new device, so exit: systemd restarts us.
     RCLCPP_FATAL(rclcpp::get_logger("pico_bridge"), "%s", error.what());
     rclcpp::shutdown();
     return 1;

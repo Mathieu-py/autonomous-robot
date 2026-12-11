@@ -4,7 +4,7 @@
 #include <numbers>
 #include <optional>
 
-// Pure dead reckoning for a two-wheel robot; no ROS.
+// Dead reckoning for a two-wheel robot.
 namespace wheel_odometry {
 
 struct DriveGeometry {
@@ -25,7 +25,7 @@ struct Velocity2D {
   double angular_radps;  // counterclockwise positive
 };
 
-// Wheel speeds in rad/s, forward positive on both wheels.
+// Forward positive on both wheels.
 inline Velocity2D velocity_from_wheels(double left_radps, double right_radps,
                                        const DriveGeometry& geometry) {
   const double left_mps = left_radps * geometry.wheel_radius_m();
@@ -39,8 +39,7 @@ class DiffDriveOdometry {
   explicit DiffDriveOdometry(const DriveGeometry& geometry)
       : geometry_(geometry) {}
 
-  // Wheel angles in radians, forward positive. The first call only sets the
-  // starting angles, so the pose starts at zero wherever the wheels are.
+  // The first call only sets the starting angles.
   void update(double left_angle_rad, double right_angle_rad) {
     if (last_angles_) {
       const double wheel_radius_m = geometry_.wheel_radius_m();

@@ -1,18 +1,8 @@
-"""The robot in Nav2's loopback simulator, on the laptop: it drives by /cmd_vel
-on a saved map and sees the map's walls, starting on the map's origin, the
-start mark, which scripts/start_pose.py sends it. It publishes
-map -> odom -> base_link in place of localization and the EKF, so
-nav2.launch.py and our planner run on it as on the robot.
-sim_map:=<path> gives the simulator's LiDAR a different map, such as one with a
-box drawn in by tools/add_box.py, while the planners keep map's on /map; RViz
-can show it on /sim_map. tools/simulated_lidar.py recasts the LiDAR's ranges
-exactly from that map, and noise_m:=<m> adds a normal error to each; RViz's
-Publish Point drops a box where it's clicked. explore:=true leaves /map and
-map -> odom to SLAM Toolbox, mapping from nothing as on the robot, for
-robot_nav.launch.py explore:=true; sim_map is then the world, closed all round
-(tools/solid_world.py).
-Laptop only, on its own ROS_DOMAIN_ID; needs ros-jazzy-nav2-loopback-sim and
-ros-jazzy-nav2-map-server."""
+"""The robot in Nav2's loopback simulator, on the laptop and its own
+ROS_DOMAIN_ID. Needs ros-jazzy-nav2-loopback-sim and ros-jazzy-nav2-map-server.
+sim_map:=<path> gives the simulator's LiDAR a different map (tools/add_box.py),
+and noise_m:=<m> an error on each range. explore:=true maps from nothing with
+SLAM Toolbox, with sim_map as the world (tools/solid_world.py)."""
 from launch import LaunchDescription
 from launch.actions import (DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction,
                             RegisterEventHandler)
@@ -42,15 +32,13 @@ def launch_setup(context):
                      "publish_clock": False, "scan_range_max": 12.0,
                      "publish_map_odom_tf": not explore}],
         remappings=[("odom", "ekf/odom"), ("scan", "sim_scan")])
-    # SLAM Toolbox's launch configures it, then activates it once configured;
-    # started with everything else, the reply to configure can be lost, and
-    # it's never activated.
+    # Started later, or the reply that activates SLAM Toolbox can be lost.
     mapping = IncludeLaunchDescription(PythonLaunchDescriptionSource(
         PathJoinSubstitution([share, "launch", "slam.launch.py"])))
     started = []
 
-    # Once the map servers are active: the simulator asks for its map once, and
-    # an inactive server sends back an empty one, which crashes its LiDAR.
+    # Once the map servers are active: an inactive one sends back an empty map,
+    # which crashes the simulator's LiDAR.
     def start_simulator(event):
         if b"Managed nodes are active" in event.text and not started:
             started.append(True)

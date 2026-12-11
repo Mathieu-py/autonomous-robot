@@ -40,9 +40,7 @@ std::vector<Pose2d> l_shaped_path() {
   return path;
 }
 
-// Drives a robot that moves as commanded, lag_s late as the real one, in
-// 10 ms steps, from moving at start, until the follower stops and the robot
-// with it.
+// Drives a robot that moves lag_s late until it and the follower stop.
 Pose2d drive(PathFollower& follower, Pose2d robot, double max_s,
              double lag_s = PathFollower::kDriveLagS, Velocity start = {}) {
   constexpr double kStepS = 0.01;
@@ -213,7 +211,7 @@ TEST(PathFollower, SlowsIntoTheGoalsHeading) {
   const Velocity velocity =
       follower.velocity_from({0.995, 0.0, kPi / 2 - 0.1}, 0.0);
   EXPECT_GT(velocity.turn_radps, 0.0);
-  EXPECT_LT(velocity.turn_radps, PathFollower::kTurnRadps);
+  EXPECT_LT(velocity.turn_radps, PathFollower::kMaxDrivingTurnRadps);
 }
 
 TEST(PathFollower, LandsOnTheGoalsHeadingFromAnyTurn) {
@@ -228,8 +226,7 @@ TEST(PathFollower, LandsOnTheGoalsHeadingFromAnyTurn) {
   }
 }
 
-// At the goal mid-turn at full rate, already facing its heading, it brakes
-// back onto it rather than sliding past.
+// Already facing the goal's heading mid-turn, it brakes back onto it.
 TEST(PathFollower, LandsOnTheGoalsHeadingArrivingMidTurn) {
   PathFollower follower;
   follower.follow(straight_path(1.0, kPi / 2));
@@ -257,7 +254,7 @@ TEST(PathFollower, TurnsNoFasterThanItsDrivingLimitNearTheGoal) {
   // The goal 3 cm ahead and 1.5 cm left: a 3.75 cm turn radius.
   const Velocity velocity = follower.velocity_from({0.97, -0.015, 0.0}, 0.0);
   EXPECT_GT(velocity.speed_mps, 0.0);
-  EXPECT_NEAR(velocity.turn_radps, PathFollower::kTurnRadps, 1e-9);
+  EXPECT_NEAR(velocity.turn_radps, PathFollower::kMaxDrivingTurnRadps, 1e-9);
 }
 
 TEST(PathFollower, StopsForAnEmptyPath) {
@@ -273,7 +270,8 @@ TEST(PathFollower, ReachesTheGoalOfAnLShapedPath) {
   follower.follow(l_shaped_path());
   const Pose2d end = drive(follower, {0.0, 0.0, 0.0}, 60.0);
   EXPECT_TRUE(follower.is_stopped());
-  EXPECT_LT(std::hypot(end.x_m - 1.0, end.y_m - 1.0), PathFollower::kArriveM);
+  EXPECT_LT(std::hypot(end.x_m - 1.0, end.y_m - 1.0),
+            PathFollower::kArrivalDistanceM);
   EXPECT_LT(heading_error_rad(end, kPi / 2),
             PathFollower::kGoalYawToleranceRad);
 }
@@ -283,7 +281,8 @@ TEST(PathFollower, TurnsAroundThenReachesTheGoalOfAPathBehindIt) {
   follower.follow(straight_path(1.0));
   const Pose2d end = drive(follower, {0.0, 0.0, kPi}, 60.0);
   EXPECT_TRUE(follower.is_stopped());
-  EXPECT_LT(std::hypot(end.x_m - 1.0, end.y_m), PathFollower::kArriveM);
+  EXPECT_LT(std::hypot(end.x_m - 1.0, end.y_m),
+            PathFollower::kArrivalDistanceM);
   EXPECT_LT(heading_error_rad(end, 0.0), PathFollower::kGoalYawToleranceRad);
 }
 
@@ -295,15 +294,16 @@ TEST(PathFollower, RollsOnToNearlyTheGoalAfterStopping) {
 }
 
 TEST(PathFollower, GoesSlowerWithLessRoomBesideThePath) {
-  EXPECT_DOUBLE_EQ(PathFollower::speed_for_room_mps(0.03),
+  EXPECT_DOUBLE_EQ(PathFollower::speed_for_clearance_mps(0.03),
                    PathFollower::kTightSpeedMps);
   EXPECT_DOUBLE_EQ(
-      PathFollower::speed_for_room_mps(
-          (PathFollower::kTightRoomM + PathFollower::kOpenRoomM) / 2.0),
+      PathFollower::speed_for_clearance_mps(
+          (PathFollower::kTightClearanceM + PathFollower::kOpenClearanceM) /
+          2.0),
       (PathFollower::kTightSpeedMps + PathFollower::kCruiseSpeedMps) / 2.0);
-  EXPECT_DOUBLE_EQ(
-      PathFollower::speed_for_room_mps(std::numeric_limits<double>::infinity()),
-      PathFollower::kCruiseSpeedMps);
+  EXPECT_DOUBLE_EQ(PathFollower::speed_for_clearance_mps(
+                       std::numeric_limits<double>::infinity()),
+                   PathFollower::kCruiseSpeedMps);
 }
 
 TEST(PathFollower, KeepsCruisingWithinTheSpeedItsGiven) {

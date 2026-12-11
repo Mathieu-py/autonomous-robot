@@ -9,7 +9,7 @@
 
 namespace {
 
-constexpr float kPeriod = 0.02f;
+constexpr float kPeriodSeconds = 0.02f;
 
 SafetyInputs running_normally() {
   return {.is_bumper_pressed = false,
@@ -17,12 +17,11 @@ SafetyInputs running_normally() {
           .is_first_stalling = false,
           .is_second_stalling = false,
           .is_stop_commanded = false,
-          .period_seconds = kPeriod};
+          .period_seconds = kPeriodSeconds};
 }
 
-// Feeds the same inputs for the given time and returns the last result.
 StopReason run_for(SafetyMonitor& safety, SafetyInputs inputs, float seconds) {
-  const long periods = std::lround(seconds / kPeriod);
+  const long periods = std::lround(seconds / kPeriodSeconds);
   StopReason reason = StopReason::kNone;
   for (long i = 0; i < periods; ++i) {
     reason = safety.update(inputs);
@@ -101,7 +100,7 @@ TEST(SafetyMonitor, PluggingTheBatteryInOrOutDoesNotAskThePiToShutDown) {
   bool was_asked = false;
   for (float volts : {0.0f, 12.0f, 0.0f}) {
     inputs.battery_volts = volts;
-    for (float t = 0.0f; t < 5.0f; t += kPeriod) {
+    for (float t = 0.0f; t < 5.0f; t += kPeriodSeconds) {
       safety.update(inputs);
       was_asked = was_asked || safety.should_pi_shut_down();
     }
@@ -177,7 +176,7 @@ TEST(SafetyMonitor, StallWhilePressedBlocksBackingAwayUntilTheStopClears) {
   EXPECT_EQ(run_for(safety, inputs, 0.5f), StopReason::kBumper);
   EXPECT_FALSE(safety.allows_backing_away());
 
-  // Stopped, the wheel no longer stalls: still blocked, so no push and stop.
+  // Stopped, the wheel no longer stalls, but it's still blocked.
   inputs.is_first_stalling = false;
   safety.update(inputs);
   EXPECT_FALSE(safety.allows_backing_away());

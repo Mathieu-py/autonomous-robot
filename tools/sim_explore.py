@@ -1,14 +1,10 @@
-"""Explores worlds in the simulator with our stack, start to finish, and scores
-each run: time, path, speed, how much of the way was retraced, the floor
-mapped, how near the walls its centre came and how far off it ended. The worlds run at once,
-each on a ROS_DOMAIN_ID of its own, so they can't see each other or the robot.
-Laptop only; needs sim.launch.py's packages and the workspace built.
+"""Explores worlds in the simulator with our stack, all at once, and scores each
+run. Laptop only; needs sim.launch.py's packages and the workspace built.
 Run, with ROS 2 and the workspace sourced:
   python3 tools/sim_explore.py ~/maps/room-solid ~/maps/room2-hollow
-Worlds are maps, named without the extension, closed all round: solid_world.py's
-or hollow_world.py's. Each run's logs and bag go in ~/sim/<date and time>/<world>.
-Give a world twice to run it twice. It prints a row a run, and fails if any
-run didn't get back to the start."""
+Worlds are maps from solid_world.py or hollow_world.py, without the extension;
+give one twice to run it twice. Logs and bags go in ~/sim/<date and time>/<world>.
+Fails if any run didn't get back to the start."""
 import concurrent.futures
 import math
 import os
@@ -24,31 +20,29 @@ import numpy as np
 from bag_reader import bag_messages, header_stamp_s
 from hollow_world import grown, joined_to
 from odom_drive import yaw_from_quaternion
+from robot_settings import robot_settings
 from simulated_lidar import load_map
 from standing_drift import nearest
 
 FIRST_DOMAIN_ID = 60
-LAUNCH_APART_S = 8.0  # all at once, SLAM Toolbox can miss its start
-TRIES = 3  # the simulator sometimes starts with SLAM Toolbox getting no scans
-START_S = 60.0
-LIMIT_S = 1100.0  # the planner's 900 s, and time to get back
-NOISE_M = 0.01  # the C1's, on each range
-ROBOT_RADIUS_M = 0.127
-TOPICS = ["/tf", "/tf_static", "/map", "/scan", "/plan", "/frontiers", "/goal_dropped",
-          "/bumper_hits", "/cmd_vel", "/rosout"]
+LAUNCH_SPACING_S = 8.0  # all at once, SLAM Toolbox can miss its start
+MAX_TRIES = 3  # the simulator sometimes starts with SLAM Toolbox getting no scans
+START_TIMEOUT_S = 60.0
+RUN_TIMEOUT_S = 1100.0  # the planner's 900 s, and time to get back
+LIDAR_NOISE_M = 0.01  # the C1's, on each range
+RECORDED_TOPICS = ["/tf", "/tf_static", "/map", "/scan", "/plan", "/frontiers", "/goal_dropped",
+                   "/bumper_hits", "/cmd_vel", "/rosout"]
 
 TRACK_STEP_S = 0.5
-RETRACED_M = 0.25
+RETRACED_DISTANCE_M = 0.25
 RETRACED_AFTER_S = 20.0
 
-HEADINGS = ("world", "explored", "back", "path", "top speed", "goals", "dropped", "retraced",
-            "floor", "nearest wall", "ended")
+TABLE_HEADINGS = ("world", "explored", "back", "path", "top speed", "goals", "dropped", "retraced",
+                  "floor", "nearest wall", "ended")
 
 
 is_stopping = threading.Event()  # on Ctrl+C
 
-
-# What a run's numbers come from, without ROS.
 
 def log_times_s(log_text):
     """When it began exploring, had no frontier left, and got back, by the
@@ -69,31 +63,29 @@ def path_length_m(track):
 
 
 def retraced_share(track):
-    """The share of the track within RETRACED_M of where the robot was over
+    """The share of the track within RETRACED_DISTANCE_M of where the robot was over
     RETRACED_AFTER_S before."""
     retraced = 0
     for t, x, y, _ in track:
         before = track[track[:, 0] < t - RETRACED_AFTER_S]
-        if len(before) and np.hypot(before[:, 1] - x, before[:, 2] - y).min() < RETRACED_M:
+        if len(before) and np.hypot(before[:, 1] - x, before[:, 2] - y).min() < RETRACED_DISTANCE_M:
             retraced += 1
     return retraced / len(track)
 
 
 def reachable_floor(occupied, resolution_m, start_row, start_col):
     """The floor the robot's circle can cover from its start."""
-    radius_cells = int(round(ROBOT_RADIUS_M / resolution_m))
+    radius_cells = int(round(robot_settings()["robot_radius_m"] / resolution_m))
     middle = joined_to(~grown(occupied, radius_cells), start_row, start_col)
     return grown(middle, radius_cells) & ~occupied
 
-
-# Running.
 
 def run(world, out_dir, domain_id):
     """One run, tried again if the simulator doesn't start; its log's path."""
     env = os.environ | {"ROS_DOMAIN_ID": str(domain_id),
                         "ROS_AUTOMATIC_DISCOVERY_RANGE": "LOCALHOST",
                         "ROS_LOG_DIR": os.path.join(out_dir, "ros")}
-    for attempt in range(TRIES):
+    for attempt in range(MAX_TRIES):
         if is_stopping.is_set():
             break
         attempt_dir = os.path.join(out_dir, f"try{attempt + 1}")
@@ -108,14 +100,15 @@ def run(world, out_dir, domain_id):
 
         try:
             start("sim", "ros2", "launch", "robot_description", "sim.launch.py", "explore:=true",
-                  f"sim_map:={world}", f"noise_m:={NOISE_M}")
+                  f"sim_map:={world}", f"noise_m:={LIDAR_NOISE_M}")
             is_stopping.wait(10.0)
-            start("bag", "ros2", "bag", "record", "-o", os.path.join(attempt_dir, "bag"), *TOPICS)
+            start("bag", "ros2", "bag", "record", "-o", os.path.join(attempt_dir, "bag"),
+                  *RECORDED_TOPICS)
             is_stopping.wait(3.0)
             log = start("nav", "ros2", "launch", "robot_description", "robot_nav.launch.py",
                         "explore:=true")
-            if wait_for(log, "Exploring", START_S):
-                wait_for(log, "Explored", LIMIT_S)
+            if wait_for(log, "Exploring", START_TIMEOUT_S):
+                wait_for(log, "Explored", RUN_TIMEOUT_S)
                 return attempt_dir
         finally:
             stop(started)
@@ -150,11 +143,9 @@ def signal_group(process, sign):
         pass
 
 
-# Scoring.
-
 def explore(world, out_dir, domain_id):
     """Runs a world and scores it: its row, whatever goes wrong."""
-    failed = (os.path.basename(world), "DIDN'T START") + ("",) * (len(HEADINGS) - 2)
+    failed = (os.path.basename(world), "DIDN'T START") + ("",) * (len(TABLE_HEADINGS) - 2)
     run_dir = run(world, out_dir, domain_id)
     if not run_dir or is_stopping.is_set():
         return failed
@@ -166,7 +157,6 @@ def explore(world, out_dir, domain_id):
 
 
 def score(world, run_dir):
-    """The run's row: HEADINGS."""
     with open(os.path.join(run_dir, "nav.log")) as f:
         log = f.read()
     start_s, done_s, back_s = log_times_s(log)
@@ -228,7 +218,7 @@ def floor_known(occupied, origin, resolution_m, explored):
 
 
 def print_table(rows):
-    widths = [max(len(row[i]) for row in rows) for i in range(len(HEADINGS))]
+    widths = [max(len(row[i]) for row in rows) for i in range(len(TABLE_HEADINGS))]
     for row in rows:
         print("  ".join(value.ljust(width) for value, width in zip(row, widths)).rstrip())
 
@@ -248,13 +238,13 @@ def main():
             for i, world in enumerate(worlds):
                 world_dir = os.path.join(out, f"{i + 1}-{os.path.basename(world)}")
                 runs.append(pool.submit(explore, world, world_dir, FIRST_DOMAIN_ID + i))
-                time.sleep(LAUNCH_APART_S)
+                time.sleep(LAUNCH_SPACING_S)
             rows = [r.result() for r in runs]
         except KeyboardInterrupt:
             print("Stopping the simulators")
             is_stopping.set()
             sys.exit(1)  # once the pool's runs have stopped theirs
-    print_table([HEADINGS] + rows)
+    print_table([TABLE_HEADINGS] + rows)
     if any(row[2] in ("", "NOT BACK") for row in rows):
         sys.exit(1)
 

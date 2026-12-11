@@ -1,8 +1,7 @@
-"""Copies a saved map with a square box drawn in, for the simulator's LiDAR to
-see while the planners keep the clean map: sim.launch.py's sim_map. Maps are
-map_saver's .yaml and .pgm, named without the extension.
+"""Copies a saved map with a square box drawn in, for sim.launch.py's sim_map.
 Run: python3 tools/add_box.py ~/maps/room ~/maps/room-box X Y [SIZE]
-with the box's centre X, Y in the map frame and its SIZE in metres (0.3)."""
+with the box's centre X, Y in the map frame and its SIZE in metres (0.3).
+Maps are named without the extension."""
 import math
 import os
 import sys
@@ -28,7 +27,7 @@ def box_cells(width, height, resolution, origin, x, y, size):
 
 
 def add_box(source, destination, x, y, size):
-    """Writes the copy; how many cells the box covers."""
+    """Returns how many cells the box covers."""
     pixels, origin, resolution_m = read_map(source)
     height, width = pixels.shape
     cols, rows = box_cells(width, height, resolution_m, origin, x, y, size)

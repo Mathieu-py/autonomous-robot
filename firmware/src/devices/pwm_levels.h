@@ -3,7 +3,7 @@
 #include <cstdint>
 
 // 7500 steps at 150 MHz = 20 kHz PWM.
-constexpr uint16_t kPwmWrap = 7499;
+inline constexpr uint16_t kPwmWrap = 7499;
 
 // One motor's two MDD3A inputs: A drives forward, B backward, both low brakes.
 struct PwmLevels {

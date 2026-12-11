@@ -1,5 +1,4 @@
-"""SLAM Toolbox building a map as the robot drives, with our frames and the
-LiDAR's range from config/slam.yaml. Start robot.launch.py first."""
+"""SLAM Toolbox building a map as the robot drives. Start robot.launch.py first."""
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
 from launch.launch_description_sources import PythonLaunchDescriptionSource

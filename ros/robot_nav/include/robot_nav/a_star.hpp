@@ -1,7 +1,6 @@
 #pragma once
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <functional>
@@ -12,9 +11,8 @@
 
 #include "robot_nav/cost_grid.hpp"
 
-// A*: the cheapest path between two cells of a CostGrid, through passable
-// cells, stepping to any of the 8 neighbours but never cutting the corner of
-// an impassable cell; and the cheapest cost to every cell it can reach. No ROS.
+// A* over a CostGrid's passable cells, stepping to any of the 8 neighbours but
+// never cutting the corner of an impassable cell.
 namespace robot_nav {
 
 class AStar {
@@ -26,7 +24,7 @@ class AStar {
     const size_t cell_count = grid_.width() * grid_.height();
     std::vector<double> cost_from_start(
         cell_count, std::numeric_limits<double>::infinity());
-    std::vector<int> came_from(cell_count, kNone);
+    std::vector<int> came_from(cell_count, kNoCell);
     std::vector<bool> is_settled(cell_count, false);
     using Candidate = std::pair<double, int>;  // estimated total cost, index
     std::priority_queue<Candidate, std::vector<Candidate>, std::greater<>>
@@ -45,7 +43,7 @@ class AStar {
       if (cell == goal) {
         return trace_back(came_from, goal);
       }
-      for (const Cell step : kSteps) {
+      for (const Cell step : kNeighbourSteps) {
         const Cell next{cell.col + step.col, cell.row + step.row};
         if (!can_step(cell, next)) {
           continue;
@@ -61,8 +59,7 @@ class AStar {
     return {};
   }
 
-  // Each cell's cost from start, on the grid, by the cheapest path plan would
-  // find, by index; infinite where none reaches.
+  // Each cell's cheapest cost from start, by index; infinite where unreachable.
   std::vector<double> costs_from(Cell start) const {
     std::vector<double> costs(grid_.width() * grid_.height(),
                               std::numeric_limits<double>::infinity());
@@ -78,7 +75,7 @@ class AStar {
         continue;  // queued again since, more cheaply
       }
       const Cell cell = grid_.cell(current);
-      for (const Cell step : kSteps) {
+      for (const Cell step : kNeighbourSteps) {
         const Cell next{cell.col + step.col, cell.row + step.row};
         if (!can_step(cell, next)) {
           continue;
@@ -94,14 +91,10 @@ class AStar {
   }
 
  private:
-  static constexpr int kNone = -1;
-  static constexpr std::array<Cell, 8> kSteps{
-      {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}}};
+  static constexpr int kNoCell = -1;
 
-  // Onto a passable cell, and diagonally only past two passable ones; or,
-  // from a cell too near a wall, where teleop or drift left the robot, onto
-  // one further from it, never past a wall's corner. Climbing only outward,
-  // a path can't use that to go back in.
+  // From a cell too near a wall, where teleop or drift can leave the robot, it
+  // may only step to one further from the wall.
   bool can_step(Cell from, Cell to) const {
     const bool is_straight = from.col == to.col || from.row == to.row;
     if (grid_.contains(to) && !grid_.is_passable(from)) {
@@ -124,7 +117,7 @@ class AStar {
     return grid_.contains(cell) && grid_.is_passable(cell);
   }
 
-  // The 8-neighbour distance through open space: never more than the cost.
+  // A*'s heuristic: the cost through open space, so never an overestimate.
   double lowest_cost(Cell from, Cell to) const {
     const int d_col = std::abs(to.col - from.col);
     const int d_row = std::abs(to.row - from.row);
@@ -136,7 +129,7 @@ class AStar {
   std::vector<Cell> trace_back(const std::vector<int>& came_from,
                                Cell goal) const {
     std::vector<Cell> path;
-    for (int i = grid_.index(goal); i != kNone; i = came_from[i]) {
+    for (int i = grid_.index(goal); i != kNoCell; i = came_from[i]) {
       path.push_back(grid_.cell(i));
     }
     std::reverse(path.begin(), path.end());

@@ -1,9 +1,7 @@
-"""Compares a map the robot explored with a reference map of the same place:
-how much of the reference's floor the explored map knows (coverage), and how
-far the explored map's walls lie from the reference's (accuracy). The explored
-map is first fitted onto the reference by its walls, as the two needn't share
-a frame. Maps are map_saver's .yaml and .pgm, named without the extension.
-Run: python3 tools/compare_maps.py ~/maps/explored ~/maps/room"""
+"""Compares an explored map with a reference map of the same place: how much of
+the reference's floor it knows, and how far its walls lie from the reference's.
+Run: python3 tools/compare_maps.py ~/maps/explored ~/maps/room
+Maps are named without the extension."""
 import os
 import sys
 

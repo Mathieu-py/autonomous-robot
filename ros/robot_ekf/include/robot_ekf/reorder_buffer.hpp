@@ -6,9 +6,8 @@
 #include <limits>
 #include <map>
 
-// Holds readings from several sources and releases them in time order once
-// every source has caught up to them, or once they are delay_s older than the
-// newest (a source has gone quiet). No ROS.
+// Releases readings in time order, once every source has caught up to them or
+// they're delay_s older than the newest.
 namespace robot_ekf {
 
 template <typename Reading, size_t kSourceCount>

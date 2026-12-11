@@ -1,7 +1,5 @@
-"""Nav2 planning and driving to goals on the map, the yardstick for our own
-planner and follower: config/nav2.yaml. Start robot.launch.py (or its
-service) and localization.launch.py first. Send goals from RViz's
-"2D Goal Pose" or tools/goal_runs.py."""
+"""Nav2, to compare our own planner and follower with. Start robot.launch.py (or
+its service) and localization.launch.py first."""
 from launch import LaunchDescription
 from launch.substitutions import PathJoinSubstitution
 from launch_ros.actions import Node

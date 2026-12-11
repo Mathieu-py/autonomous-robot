@@ -6,11 +6,9 @@
 
 #include "robot_nav/cost_grid.hpp"
 
-// The map's cell size, and a robot radius and inflation radius near the
-// robot's.
-constexpr double kResolutionM = 0.05;
-constexpr double kRobotRadiusM = 0.12;
-constexpr double kInflationRadiusM = 0.35;
+inline constexpr double kResolutionM = 0.05;
+inline constexpr double kRobotRadiusM = 0.12;
+inline constexpr double kInflationRadiusM = 0.35;
 
 using Drawing = std::vector<std::string>;  // rows, top to bottom
 

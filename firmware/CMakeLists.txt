@@ -6,7 +6,6 @@ if(NOT DEFINED ENV{PICO_SDK_PATH})
   message(FATAL_ERROR "Set PICO_SDK_PATH to your pico-sdk folder")
 endif()
 include($ENV{PICO_SDK_PATH}/external/pico_sdk_import.cmake)
-# Built and run on 2.3.1; the stdout timeout and pico2_w rely on recent SDKs.
 if(PICO_SDK_VERSION_STRING VERSION_LESS "2.3.1")
   message(FATAL_ERROR "Needs pico-sdk 2.3.1 or newer, found ${PICO_SDK_VERSION_STRING}")
 endif()
@@ -46,8 +45,7 @@ pico_generate_pio_header(robot_firmware ${CMAKE_CURRENT_LIST_DIR}/src/devices/qu
 target_link_libraries(robot_firmware pico_stdlib hardware_adc hardware_i2c hardware_pio
   hardware_pwm hardware_watchdog pico_cyw43_arch_none)
 
-# Ticks per wheel turn and the wheel limits, from the one copy shared with ROS;
-# edits re-run CMake.
+# The drive settings shared with ROS; edits re-run CMake.
 set(ROBOT_YAML ${CMAKE_CURRENT_LIST_DIR}/../ros/robot_description/config/robot.yaml)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ROBOT_YAML})
 function(read_robot_yaml key out)
@@ -62,8 +60,7 @@ read_robot_yaml(ticks_per_rev TICKS_PER_REV)
 read_robot_yaml(max_wheel_rps MAX_WHEEL_RPS)
 read_robot_yaml(max_wheel_accel_rps2 MAX_WHEEL_ACCEL_RPS2)
 
-# The motor mapping, as the bridge reads it: which way is forward for each
-# motor, so a pressed bumper only lets the Pi back the robot away.
+# Which way is forward for each motor: a pressed bumper only allows reversing.
 function(read_robot_yaml_word key out)
   file(STRINGS ${ROBOT_YAML} line REGEX "^ *${key}:")
   if(NOT line MATCHES ":[ ]*([a-z]+)")
@@ -94,8 +91,7 @@ target_compile_definitions(robot_firmware PRIVATE
   ROBOT_FIRST_MOTOR_REVERSED=${FIRST_MOTOR_REVERSED}
   ROBOT_SECOND_MOTOR_REVERSED=${SECOND_MOTOR_REVERSED})
 
-# The build the firmware announces: the git commit, as of the last CMake run,
-# "-dirty" with uncommitted changes. A commit or git add re-runs CMake.
+# The firmware announces its git commit; a commit or git add re-runs CMake.
 set(GIT_INDEX ${CMAKE_CURRENT_LIST_DIR}/../.git/index)
 if(EXISTS ${GIT_INDEX})
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${GIT_INDEX})
@@ -112,7 +108,7 @@ set_property(SOURCE src/main.cpp APPEND PROPERTY COMPILE_DEFINITIONS
 
 # Drop unread serial output instead of blocking the loop (and the watchdog).
 target_compile_definitions(robot_firmware PRIVATE PICO_STDIO_USB_STDOUT_TIMEOUT_US=0)
-# Room for a period's lines (up to ~160 bytes); what doesn't fit is dropped.
+# Room for one period's lines, up to ~160 bytes.
 target_compile_definitions(robot_firmware PRIVATE CFG_TUD_CDC_TX_BUFSIZE=256)
 
 pico_enable_stdio_usb(robot_firmware 1)

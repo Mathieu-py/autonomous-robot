@@ -7,7 +7,7 @@ import sys
 
 import matplotlib.pyplot as plt
 
-from chart_style import (BLUE, INK, INK_2, ORANGE, STOP_FILL, label_events,
+from chart_style import (BLUE, INK, SECONDARY_INK, ORANGE, STOP_FILL, label_events,
                          plot_target)
 from log_reader import read_log_rows
 from spans import spans
@@ -52,11 +52,11 @@ def main():
     ax_power.set_ylabel("Motor power")
 
     ax_battery.plot(t, battery, color=INK, linewidth=1.5)
-    ax_battery.axhline(LOW_BATTERY_VOLTS, color=INK_2, linewidth=1,
+    ax_battery.axhline(LOW_BATTERY_VOLTS, color=SECONDARY_INK, linewidth=1,
                        linestyle=(0, (2, 2)))
     ax_battery.annotate(f"{LOW_BATTERY_VOLTS} V cutoff",
                         (t[-1], LOW_BATTERY_VOLTS), xytext=(0, 3),
-                        textcoords="offset points", color=INK_2, ha="right",
+                        textcoords="offset points", color=SECONDARY_INK, ha="right",
                         va="bottom")
     ax_battery.set_ylabel("Battery (V, filtered)")
     ax_battery.set_xlabel("Time since test start (s); shaded = motors stopped")

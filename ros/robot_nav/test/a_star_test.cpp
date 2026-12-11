@@ -46,7 +46,6 @@ int row_where_crossing(const Path& path, int col) {
   return -1;
 }
 
-// What A* pays along a path, as it counts it.
 double cost_along(const CostGrid& grid, const Path& path) {
   double cost = 0.0;
   for (size_t i = 1; i < path.size(); ++i) {
@@ -57,7 +56,6 @@ double cost_along(const CostGrid& grid, const Path& path) {
   return cost;
 }
 
-// A full-height wall down the middle column, open on gap_rows rows.
 Drawing wall_with_gap(int gap_rows) {
   Drawing rows = open_drawing(21, 21);
   const int gap_bottom = (21 - gap_rows) / 2;

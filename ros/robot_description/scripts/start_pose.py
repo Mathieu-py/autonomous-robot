@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
-"""The simulator's start pose: sends the loopback simulator the start mark on
-/initialpose each second until its LiDAR, remapped to sim_scan, scans, which
-it does once it has a pose; then exits. A pose sent while the two are still
-finding each other can be lost. sim.launch.py runs it."""
+"""Sends the simulator its start pose until its LiDAR scans, as one sent too
+early can be lost. sim.launch.py runs it."""
 import signal
 
 

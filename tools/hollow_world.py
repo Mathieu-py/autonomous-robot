@@ -1,12 +1,8 @@
-"""Copies a saved map as a world with hollow furniture and gaps in its walls, for
-the simulator to explore. A real room's LiDAR sees into furniture between its
-legs, and out through windows, and solid_world.py's hides what that does to
-exploring: until 10 December 2026 the explorer drove round and round furniture
-for the floor inside it. So here what isn't the room (the floor joined to the
-map's origin, the start) is hollow behind a wall two cells thick, with gaps a
-cell wide. Maps are map_saver's .yaml and .pgm, named without the extension.
+"""Copies a saved map as a world for the simulator to explore, with hollow
+furniture and gaps in its walls as a real room's LiDAR sees them.
 Run: python3 tools/hollow_world.py ~/maps/room ~/maps/room-hollow [SHARE]
-with SHARE the share of the wall's cells that are gaps (0.06)."""
+with SHARE the share of the wall's cells that are gaps (0.06).
+Maps are named without the extension."""
 import os
 import sys
 
@@ -17,8 +13,8 @@ from solid_world import solid_world
 
 WALL_CELLS = 2
 GAP_SHARE = 0.06
-SEED = 7  # the same gaps each time
-SIDES = ((0, 1), (0, -1), (1, 0), (-1, 0))
+GAP_SEED = 7  # the same gaps each time
+SIDE_STEPS = ((0, 1), (0, -1), (1, 0), (-1, 0))
 
 
 def grown(mask, cells=1):
@@ -38,7 +34,7 @@ def joined_to(mask, row, col):
         if part[r, c]:
             continue
         part[r, c] = True
-        for dr, dc in SIDES:
+        for dr, dc in SIDE_STEPS:
             on_map = 0 <= r + dr < mask.shape[0] and 0 <= c + dc < mask.shape[1]
             if on_map and mask[r + dr, c + dc] and not part[r + dr, c + dc]:
                 open_cells.append((r + dr, c + dc))
@@ -57,11 +53,11 @@ def hollow_world(pixels, start_row, start_col, gap_share=GAP_SHARE):
     world = np.where(room | hollow, FREE, OCCUPIED).astype(np.uint8)
     inner = grown(room) & ~room
     outer = ~room & ~hollow & ~inner
-    random = np.random.default_rng(SEED)
+    random = np.random.default_rng(GAP_SEED)
     for row, col in np.argwhere(inner):
         if random.random() >= gap_share:
             continue
-        for dr, dc in SIDES:  # right through the wall
+        for dr, dc in SIDE_STEPS:  # right through the wall
             r, c = row + dr, col + dc
             if 0 <= r < pixels.shape[0] and 0 <= c < pixels.shape[1] and outer[r, c]:
                 world[row, col] = world[r, c] = FREE
@@ -70,7 +66,6 @@ def hollow_world(pixels, start_row, start_col, gap_share=GAP_SHARE):
 
 
 def write_hollow_world(source, destination, gap_share=GAP_SHARE):
-    """Writes the hollow copy."""
     pixels, (origin_x, origin_y), resolution_m = read_map(source)
     start_row = pixels.shape[0] - 1 - int(-origin_y / resolution_m)
     start_col = int(-origin_x / resolution_m)

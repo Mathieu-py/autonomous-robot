@@ -8,20 +8,20 @@
 #include "periodic_timer.h"
 #include "pico/time.h"
 
-// The speed, safety and identification tests: each counts down once a serial
-// viewer connects, drives the wheels through its phases and logs CSV.
+// Counts down once a serial viewer connects, then drives the wheels through the
+// mode's phases and logs CSV.
 class MotorTest {
  public:
   MotorTest(Mode mode, absolute_time_t now);
 
   void start_countdown(absolute_time_t now);
 
-  // For good: the bridge is running, or the viewer wants the wheels stopped.
+  // Stops the test for good.
   void stop_on_input();
 
   Target target(absolute_time_t now) const;
 
-  // Stop changes, then a CSV row while running, or wiring readings when idle.
+  // A CSV row while running, sensor readings while idle.
   void log(absolute_time_t now, const PeriodReport& report);
 
  private:

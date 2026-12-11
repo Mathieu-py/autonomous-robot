@@ -19,21 +19,19 @@ import time
 
 LINEAR_MPS = 0.1
 ANGULAR_RADPS = 0.5
-# As Nav2's velocity smoother defaults. The firmware's own wheel ramp allows
-# about 1 m/s² straight but 12 rad/s² turning: a jolt at each turn.
+# As Nav2's velocity smoother defaults: the firmware's own ramp jolts at each turn.
 LINEAR_ACCEL_MPS2 = 2.5
 ANGULAR_ACCEL_RADPS2 = 3.2
 MIN_SPEED_FRACTION = 0.2  # while closing in, so a move can't stall short
-# How far the robot carries on after deciding to stop, by the EKF, with this
-# script on the Pi (square tests, run 06, 28 Nov 2026). Each move aims short by this,
-# as ROS By Example's angular_tolerance does for turns.
-STRAIGHT_RUN_ON_M = 0.011
-TURN_RUN_ON_RAD = math.radians(2.0)
-# Per kind of move: cruise speed, acceleration, and how far it carries on.
-MOVE_LIMITS = {"straight": (LINEAR_MPS, LINEAR_ACCEL_MPS2, STRAIGHT_RUN_ON_M),
-               "spin": (ANGULAR_RADPS, ANGULAR_ACCEL_RADPS2, TURN_RUN_ON_RAD)}
+# How far the robot carries on after deciding to stop, as measured on the Pi:
+# each move aims short by this.
+STRAIGHT_OVERRUN_M = 0.011
+TURN_OVERRUN_RAD = math.radians(2.0)
+# Cruise speed, acceleration and overrun.
+MOVE_LIMITS = {"straight": (LINEAR_MPS, LINEAR_ACCEL_MPS2, STRAIGHT_OVERRUN_M),
+               "spin": (ANGULAR_RADPS, ANGULAR_ACCEL_RADPS2, TURN_OVERRUN_RAD)}
 COMMAND_PERIOD_S = 0.02
-POSE_WAIT_S = 10.0
+FIRST_POSE_TIMEOUT_S = 10.0
 POSE_TIMEOUT_S = 0.3  # 15 EKF periods; about 9 deg or 30 mm driven blind
 SETTLE_S = 1.5  # after stopping, so the report includes the coast to a stop
 ODOM_FRAME = "odom"
@@ -227,7 +225,7 @@ def main():
         return True
 
     def wait_for_poses():
-        give_up_at = time.monotonic() + POSE_WAIT_S
+        give_up_at = time.monotonic() + FIRST_POSE_TIMEOUT_S
         while ((ekf_tracker.start is None or wheel_tracker.start is None)
                and time.monotonic() < give_up_at):
             spin_for(0.1)

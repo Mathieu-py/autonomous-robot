@@ -5,7 +5,7 @@
 
 namespace {
 
-// About 0.1 m/s: slow enough to back gently off what the bumper touches.
+// About 0.1 m/s.
 constexpr float kBackingAwayMaxRps = 0.5f;
 
 // Both wheels scaled together, so a curve keeps its shape.

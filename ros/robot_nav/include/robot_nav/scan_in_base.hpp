@@ -14,11 +14,10 @@
 #include "sensor_msgs/msg/laser_scan.hpp"
 #include "tf2_ros/buffer.h"
 
-// The latest /scan's echoes in base_link, through the LiDAR's fixed pose on the
-// robot, looked up once: for the follower and the safety stop.
+// The latest /scan's echoes in base_link.
 namespace robot_nav {
 
-// A turn about the vertical only, as everything on a flat floor.
+// Assumes a turn about the vertical only.
 inline double yaw_rad_from(const geometry_msgs::msg::Quaternion& q) {
   return 2.0 * std::atan2(q.z, q.w);
 }
@@ -31,7 +30,6 @@ class ScanInBase {
         tf_buffer_(tf_buffer),
         base_frame_(std::move(base_frame)) {}
 
-  // Logs while the LiDAR's pose on the robot is unknown.
   void update(const sensor_msgs::msg::LaserScan& scan) {
     const std::optional<Pose2d> laser = laser_pose(scan.header.frame_id);
     if (!laser) {

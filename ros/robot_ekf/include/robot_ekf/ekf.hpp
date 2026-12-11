@@ -5,16 +5,11 @@
 #include <numbers>
 #include <optional>
 
-// Pure EKF for a two-wheel robot: fuses wheel odometry with a gyro whose zero
-// offset drifts. Learns the offset only while not turning (the wheels miss
-// some rotation at each start and stop), and skips the wheels while they slip.
-// Readings may correct the heading's past but never the position's, which
-// only adds up the speed: localization has already corrected its past, and
-// moving it again would move a robot standing still. No ROS.
+// Fuses wheel odometry with a gyro whose zero offset drifts. A reading never
+// corrects the position, or a robot standing still would appear to move.
 namespace robot_ekf {
 
-// How fast each quantity can change between readings, as a spread per
-// square root of a second.
+// How much each quantity can change, as a spread per square root of a second.
 struct ProcessNoise {
   double accel_mps2;
   double yaw_accel_radps2;
@@ -41,7 +36,7 @@ struct GyroReading {
 
 class Ekf {
  public:
-  enum Index { kX, kY, kYaw, kSpeed, kTurn, kGyroBias, kSize };
+  enum Index { kX, kY, kYaw, kSpeed, kTurnRate, kGyroBias, kSize };
   using Vector = Eigen::Matrix<double, kSize, 1>;
   using Matrix = Eigen::Matrix<double, kSize, kSize>;
 
@@ -51,7 +46,7 @@ class Ekf {
     restart();
   }
 
-  // At rest at the origin, with the gyro offset unknown again.
+  // At rest at the origin.
   void restart() {
     state_.setZero();
     covariance_.setZero();
@@ -60,9 +55,8 @@ class Ekf {
     forget_motion_and_gyro_offset();
   }
 
-  // Moves the estimate on to t_s; an earlier t_s does nothing. After a gap,
-  // usually the bridge restarting and re-measuring the gyro offset, the
-  // motion and offset start over.
+  // After a long gap, usually the bridge restarting, the motion and gyro offset
+  // start over.
   void predict_to(double t_s) {
     if (!time_s_) {
       time_s_ = t_s;
@@ -73,7 +67,7 @@ class Ekf {
       return;
     }
     time_s_ = t_s;
-    if (dt > kMaxPredictS) {
+    if (dt > kMaxReadingGapS) {
       forget_motion_and_gyro_offset();
       return;
     }
@@ -85,15 +79,15 @@ class Ekf {
     jacobian(kX, kSpeed) = std::cos(yaw) * dt;
     jacobian(kY, kYaw) = speed * std::cos(yaw) * dt;
     jacobian(kY, kSpeed) = std::sin(yaw) * dt;
-    jacobian(kYaw, kTurn) = dt;
+    jacobian(kYaw, kTurnRate) = dt;
 
     state_(kX) += speed * std::cos(yaw) * dt;
     state_(kY) += speed * std::sin(yaw) * dt;
-    state_(kYaw) = wrapped(yaw + state_(kTurn) * dt);
+    state_(kYaw) = wrapped(yaw + state_(kTurnRate) * dt);
 
     Matrix process = Matrix::Zero();
     process(kSpeed, kSpeed) = squared(noise_.accel_mps2) * dt;
-    process(kTurn, kTurn) = squared(noise_.yaw_accel_radps2) * dt;
+    process(kTurnRate, kTurnRate) = squared(noise_.yaw_accel_radps2) * dt;
     process(kGyroBias, kGyroBias) = squared(noise_.gyro_bias_drift_radps) * dt;
     covariance_ = jacobian * covariance_ * jacobian.transpose() + process;
   }
@@ -101,21 +95,21 @@ class Ekf {
   // Returns false when the turn rate was skipped as wheel slip.
   bool update_wheels(const WheelReading& wheels) {
     update(row(kSpeed), wheels.speed_mps, wheels.speed_variance);
-    is_turning_ = std::abs(wheels.turn_radps) > kTurningRadps;
+    is_turning_ = std::abs(wheels.turn_radps) > kTurningThresholdRadps;
     if (has_fresh_gyro()) {
       slip_readings_ = disagrees_with_gyro(wheels) ? slip_readings_ + 1 : 0;
-      if (slip_readings_ >= kSlipReadings) {
+      if (slip_readings_ >= kMinSlipReadings) {
         return false;
       }
     }
-    update(row(kTurn), wheels.turn_radps, wheels.turn_variance,
+    update(row(kTurnRate), wheels.turn_radps, wheels.turn_variance,
            is_offset_learnable());
     return true;
   }
 
   // The gyro reads the turn rate plus its zero offset.
   void update_gyro(const GyroReading& gyro) {
-    update(row(kTurn) + row(kGyroBias), gyro.turn_radps, gyro.variance,
+    update(row(kTurnRate) + row(kGyroBias), gyro.turn_radps, gyro.variance,
            is_offset_learnable());
     last_gyro_ = LastGyro{*time_s_, gyro};
   }
@@ -131,15 +125,14 @@ class Ekf {
     GyroReading reading;
   };
 
-  // Wheel turn rates this many spreads from the gyro's, for this many readings
-  // in a row, are slip: starting and stopping disagree for up to 5.
-  static constexpr double kSlipGateSpreads = 4.0;
-  static constexpr int kSlipReadings = 8;
-  static constexpr double kGyroMaxAgeS = 0.03;
-  static constexpr double kMaxPredictS = 1.0;
-  // Well above the wheels' turn-rate noise (0.018 rad/s) while driving
-  // straight.
-  static constexpr double kTurningRadps = 0.05;
+  // Wheel turn rates this far from the gyro's, for this many readings in a row,
+  // are slip; starts and stops disagree for up to 5.
+  static constexpr double kSlipThresholdSpreads = 4.0;
+  static constexpr int kMinSlipReadings = 8;
+  static constexpr double kMaxGyroAgeS = 0.03;
+  static constexpr double kMaxReadingGapS = 1.0;
+  // Well above the wheels' turn-rate noise, 0.018 rad/s.
+  static constexpr double kTurningThresholdRadps = 0.05;
 
   static Row row(Index index) { return Row::Unit(index); }
   static double squared(double value) { return value * value; }
@@ -147,7 +140,6 @@ class Ekf {
     return std::remainder(angle_rad, 2.0 * std::numbers::pi);
   }
 
-  // Keeps the pose; the speed, turn rate and gyro offset start over.
   void forget_motion_and_gyro_offset() {
     state_.segment<3>(kSpeed).setZero();
     covariance_.middleRows<3>(kSpeed).setZero();
@@ -159,7 +151,7 @@ class Ekf {
   }
 
   bool has_fresh_gyro() const {
-    return last_gyro_ && *time_s_ - last_gyro_->time_s <= kGyroMaxAgeS;
+    return last_gyro_ && *time_s_ - last_gyro_->time_s <= kMaxGyroAgeS;
   }
 
   bool disagrees_with_gyro(const WheelReading& wheels) const {
@@ -168,18 +160,16 @@ class Ekf {
     const double spread = std::sqrt(wheels.turn_variance + gyro.variance +
                                     covariance_(kGyroBias, kGyroBias));
     return std::abs(wheels.turn_radps - gyro_turn_radps) >
-           kSlipGateSpreads * spread;
+           kSlipThresholdSpreads * spread;
   }
 
-  // Only straight or still, with the wheels and gyro agreeing, is any gyro
-  // reading its offset.
+  // While turning or slipping, the gyro reads more than its offset.
   bool is_offset_learnable() const {
     return slip_readings_ == 0 && !is_turning_;
   }
 
-  // One scalar reading. A held offset counts as known, so a disagreement moves
-  // the turn rate rather than the heading's past. Joseph form keeps the
-  // covariance right for any gain.
+  // In Joseph form, which keeps the covariance valid for any gain. A held gyro
+  // offset counts as known.
   void update(const Row& h, double reading, double variance,
               bool can_change_gyro_bias = true) {
     Matrix weighting = covariance_;

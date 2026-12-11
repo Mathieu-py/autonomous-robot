@@ -5,7 +5,7 @@
 #include "drive/safety.h"
 #include "drive/wheel.h"
 
-// A speed for each PID loop, or a fixed power (motor identification).
+// Speeds in rev/s, or power fractions if is_open_loop_power.
 struct Target {
   bool is_open_loop_power;
   float first;
@@ -25,9 +25,8 @@ struct Readings {
   float battery_volts;
 };
 
-// One control period's results, for the motors and the logs.
 struct PeriodReport {
-  float setpoint_rps;  // the first wheel's, compared to its last reading
+  float setpoint_rps;  // the first wheel's
   WheelState first;
   WheelState second;
   float filtered_battery_volts;
@@ -48,15 +47,14 @@ class Drivetrain {
              const ForwardSigns& forward)
       : first_(first), second_(second), forward_(forward) {}
 
-  // Measure, check the safety stops, then decide each wheel's power.
   PeriodReport run_period(const Target& target, const Readings& readings,
                           float period_seconds);
 
  private:
-  // Both wheels backward, or one still: away from what the bumper touches.
+  // Both wheels backward, or one backward and one still.
   bool is_backing_away(const Target& target) const;
 
-  // Ramps both wheels; returns the first wheel's setpoint.
+  // Returns the first wheel's setpoint.
   float follow(const Target& target, float period_seconds);
 
   Wheel first_;

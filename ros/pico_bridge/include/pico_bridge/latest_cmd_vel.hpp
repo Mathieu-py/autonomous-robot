@@ -4,13 +4,13 @@
 
 namespace pico_bridge {
 
-// Forward speed and turn rate (counterclockwise positive), as in /cmd_vel.
+// As in /cmd_vel: turn rate counterclockwise positive.
 struct RobotSpeed {
   double linear_mps;
   double angular_radps;
 };
 
-// The last /cmd_vel, zero once older than the timeout; on the steady clock.
+// The last /cmd_vel, or zero once it's older than the timeout.
 class LatestCmdVel {
  public:
   using TimePoint = std::chrono::steady_clock::time_point;

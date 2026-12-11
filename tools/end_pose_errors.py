@@ -1,18 +1,13 @@
-"""Compare where each estimate says the robot ended with where it really
-ended, after odom_drive.py squares or spins measured on the floor, and show
-how far each move ran past its target by our EKF.
+"""Compare where each estimate says the robot ended with where it really ended,
+after odom_drive.py squares or spins, and show how far each move overran.
 
 Usage (ROS 2 sourced):
   python3 tools/end_pose_errors.py <bag dir> <floor csv> [replay csv]
 
-With a replay CSV, written by `ros2 run robot_ekf ekf_replay <bag dir>`, our
-EKF's poses come from it instead of the recorded /ekf/odom: this scores an EKF
-change on squares already driven.
-
-Each drive is one odom_drive.py run: its /cmd_vel messages, with gaps of
-under 5 s. The floor CSV names each measured drive by its index in the
-recording, counting from 0, with the odom_drive command and how far each deck
-flag ended from its start mark (results/README.md#square-tests-squares).
+The floor CSV has each drive's index in the recording, its odom_drive command
+and where each deck flag ended (results/README.md#square-tests-squares). A
+replay CSV, from `ros2 run robot_ekf ekf_replay <bag dir>`, replaces the
+recorded /ekf/odom.
 """
 import csv
 import math
@@ -29,10 +24,10 @@ EKF_TOPIC = "/ekf/odom"
 ESTIMATES = {EKF_TOPIC: "our EKF",
              "/odometry/filtered": "robot_localization",
              "/odom": "wheels (/odom)"}
-DRIVE_GAP_S = 5.0  # between odom_drive runs
-BEFORE_S = 0.5  # before a drive's first command
-AFTER_S = 0.3  # after its last, which holds zero while the robot settles
-SETTLED_S = 1.3  # after a move's commands; the runs held zero 1.5 s between
+MIN_DRIVE_GAP_S = 5.0
+BEFORE_DRIVE_S = 0.5
+AFTER_DRIVE_S = 0.3
+MOVE_SETTLE_S = 1.3  # the runs held zero for 1.5 s between moves
 FLAG_SPACING_MM = 240.0  # front to rear flag; the turning centre is midway
 
 # Along the start heading; the turn counts whole turns.
@@ -43,9 +38,7 @@ EstimateError = namedtuple("EstimateError", "turn_error_deg end_error_mm")
 
 def load(bag_path):
     """Each estimate's (stamp, x, y, yaw) and each /cmd_vel as (time, speed,
-    turn rate), timed by the robot's clock: the stamp of the /odom recorded
-    just before it, since a recording made on the laptop has the laptop's
-    clock."""
+    turn rate). Both are on the robot's clock, as the laptop's differs."""
     poses = {topic: [] for topic in ESTIMATES}
     commands = []
     latest_odom_s = None
@@ -72,8 +65,7 @@ def replay_poses(csv_path):
 
 
 def drives(commands):
-    """Each drive's commands."""
-    breaks = np.flatnonzero(np.diff(commands[:, 0]) > DRIVE_GAP_S) + 1
+    breaks = np.flatnonzero(np.diff(commands[:, 0]) > MIN_DRIVE_GAP_S) + 1
     return np.split(commands, breaks)
 
 
@@ -91,17 +83,17 @@ def overshoots(ekf_poses, commands, moves):
         sys.exit(f"The drive has {len(turn_spans)} turns but its command "
                  f"makes {len(spin_degs)}: is its index in the floor CSV "
                  "right?")
-    start_s = t[0] - BEFORE_S
+    start_s = t[0] - BEFORE_DRIVE_S
     planned_so_far_deg = np.cumsum(spin_degs)
     turns = []
     for spin_deg, planned_deg, (_, end_s) in zip(spin_degs, planned_so_far_deg,
                                                  turn_spans):
-        change = pose_change(ekf_poses, start_s, end_s + SETTLED_S)
+        change = pose_change(ekf_poses, start_s, end_s + MOVE_SETTLE_S)
         turned_deg = change.turn_deg
         turns.append((turned_deg - planned_deg) * math.copysign(1.0, spin_deg))
     sides = []
     for first_s, end_s in side_spans:
-        change = pose_change(ekf_poses, first_s - BEFORE_S, end_s + SETTLED_S)
+        change = pose_change(ekf_poses, first_s - BEFORE_DRIVE_S, end_s + MOVE_SETTLE_S)
         side_mm = math.hypot(change.ahead_m, change.left_m) * 1000
         sides.append(side_mm - side_m * 1000)
     return turns, sides
@@ -214,8 +206,8 @@ def main():
         print(f"{row['run']} (drive {drive}, {row['command']}): floor "
               f"{real.turn_deg:+.2f} deg, {real_mm:.1f} mm from the start")
         for topic, name in ESTIMATES.items():
-            estimate = pose_change(poses[topic], first_s - BEFORE_S,
-                                   last_s + AFTER_S)
+            estimate = pose_change(poses[topic], first_s - BEFORE_DRIVE_S,
+                                   last_s + AFTER_DRIVE_S)
             result[name] = errors(estimate, real, planned)
             error = result[name]
             print(f"  {name:19s} turn {error.turn_error_deg:+.2f} deg, end "
